@@ -1,0 +1,9 @@
+# IDE 本地配置（IDEA/WebStorm 自动生成，含本机 JDK、模块、VCS 映射等路径信息，不进仓库）
+.idea/
+*.iml
+out/
+
+# 系统垃圾文件
+.DS_Store
+Thumbs.db
+desktop.ini

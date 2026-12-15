@@ -1,8 +1,12 @@
 let allPlayers = [];
-let sortBy = 'number';
-let isAscending = true;
+let sortBy = 'total'; // 默认按总能力值
+let isAscending = false; // 默认降序
 
 document.addEventListener('DOMContentLoaded', function() {
+    // 初始化排序控件状态，与默认排序保持一致
+    document.getElementById('sortBy').value = sortBy;
+    document.getElementById('sortDirection').textContent = isAscending ? '↑' : '↓';
+
     // 设置事件监听器
     document.getElementById('sortBy').addEventListener('change', function(e) {
         sortBy = e.target.value;
@@ -31,7 +35,8 @@ function fetchPlayers() {
         .then(data => {
 			allPlayers = data;
 			if (loadingElement) loadingElement.remove();
-			renderPlayers(data);
+			// 首屏也走排序，默认按总能力值降序
+			renderPlayers(sortPlayers(allPlayers));
         })
         .catch(error => {
             showError('请求失败: ' + error.message);
@@ -41,6 +46,11 @@ function fetchPlayers() {
 function renderPlayers(players) {
     const container = document.getElementById('playerList');
     container.innerHTML = '';
+
+    if (!players.length) {
+        container.innerHTML = '<div class="empty-tip">没有找到匹配的球员，试试汉字或拼音（如 lb、libo）</div>';
+        return;
+    }
 
     players.forEach(player => {
         const card = document.createElement('div');
@@ -60,6 +70,11 @@ function renderPlayers(players) {
         else if (total >= 400) tier = 'blue';
 
         card.dataset.tier = tier; // 添加等级属性
+        card.dataset.name = player.name; // 分组功能用：记录球员标识
+
+        if (window.tbaGrouping && window.tbaGrouping.isSelected(player.name)) {
+            card.classList.add('selected'); // 排序/搜索后保持选中态
+        }
 
         const chartId = `chart-${player.name.replace(/\s+/g, '-')}-${player.number}`;
 
@@ -101,15 +116,34 @@ function renderPlayers(players) {
 }
 
 function filterPlayers(keyword) {
-    const filtered = allPlayers.filter(player =>
-        player.name.toLowerCase().includes(keyword.toLowerCase())
-    );
-    return sortPlayers(filtered);
+    const query = (keyword || '').trim();
+
+    if (!query) return sortPlayers(allPlayers);
+
+    const matched = [];
+    const fuzzyMatched = [];
+
+    allPlayers.forEach(player => {
+        // 1/2 = 汉字或拼音精确命中，3 = 逐字前缀兜底
+        const tier = window.TbaPinyin
+            ? window.TbaPinyin.matchTier(player.name, query)
+            : (player.name.toLowerCase().includes(query.toLowerCase()) ? 1 : 0);
+
+        if (tier === 1 || tier === 2) matched.push(player);
+        else if (tier === 3) fuzzyMatched.push(player);
+    });
+
+    // 有精确结果时不再混入模糊结果
+    return sortPlayers(matched.length ? matched : fuzzyMatched);
 }
 
 function renderRadarChart(canvasId, labels, data, tier) {
     const ctx = document.getElementById(canvasId);
     if (!ctx) return;
+
+    // 重复渲染时先销毁旧实例，避免 "Canvas is already in use"
+    const existingChart = typeof Chart.getChart === 'function' ? Chart.getChart(ctx) : null;
+    if (existingChart) existingChart.destroy();
 
     // 根据球员等级设置颜色
     const tierColors = {

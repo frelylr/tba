@@ -6,30 +6,48 @@
     <title>凯亚全明星</title>
     <link rel="stylesheet" href="css/style.css">
     <script src="js/chart.js"></script>
+    <script src="js/pinyin.js"></script>
+    <script src="js/balance.js"></script>
     <script src="js/script.js"></script>
-    <script src="https://cdn.polyfill.io/v3/polyfill.min.js"></script>
+    <script src="js/grouping.js"></script>
 </head>
 <body>
 <div class="container">
     <div class="header">
         <h1>TBA全明星球员卡</h1>
-        <p>618特别活动：每充值100元额外赠送10点天赋值！</p>
+        <p>活动期间：每充值100元额外赠送10点天赋值！</p>
         <div class="search-box">
             <div class="search-controls">
-                <div id="sortDirection" class="sort-direction">
-                    ↑
+                <div id="sortDirection" class="sort-direction" title="切换升降序">
+                    ↓
                 </div>
-                <div class="sort-controls">
-                    <select id="sortBy" class="sort-select">
-                        <option value="number">球衣号码</option>
-                        <option value="name">球员姓名</option>
-                        <option value="total">总能力值</option>
-                    </select>
-                </div>
-                <input type="text" id="searchInput" class="search-input" placeholder="按名称搜索..." autocomplete="off">
+                <select id="sortBy" class="sort-select">
+                    <option value="number">球衣号码</option>
+                    <option value="name">球员姓名</option>
+                    <option value="total" selected>总能力值</option>
+                </select>
+                <input type="text" id="searchInput" class="search-input" placeholder="搜索..." autocomplete="off">
+                <button id="groupModeBtn" class="btn btn-primary">分组</button>
             </div>
         </div>
     </div>
+    <div class="group-toolbar" id="groupToolbar" hidden>
+        <div class="group-toolbar-main">
+            <div class="mode-switch" id="groupModes" role="group" aria-label="分组模式">
+                <button type="button" class="mode-chip is-on" data-teams="2">全场 · 2 队</button>
+                <button type="button" class="mode-chip" data-teams="3">半场 · 3 队</button>
+            </div>
+            <span class="group-count">已选 <strong id="groupCount">0</strong> 人</span>
+            <span class="group-hint">点击球员卡选择要分组的人，建议选 10 人（双方各 5 人）</span>
+        </div>
+        <div class="group-actions">
+            <button class="btn btn-ghost" id="btnSelectAll">全选</button>
+            <button class="btn btn-ghost" id="btnClearSel">清空</button>
+            <button class="btn btn-ghost" id="btnExitGroup">退出</button>
+            <button class="btn btn-primary" id="btnDoGroup">开始分组</button>
+        </div>
+    </div>
+    <section class="group-result" id="groupResult" hidden></section>
     <div class="player-list" id="playerList">
         <div class="loading">加载球员数据中...</div>
     </div>
