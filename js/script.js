@@ -722,7 +722,7 @@ function syncDbState() {
             + (isAdmin() ? '管理员已登录，可以新增/删除球员' : '编辑账号已登录，可以改能力值和资料')
             + '<button type="button" class="db-link" data-db="logout">退出</button>';
     } else {
-        box.innerHTML = '<span class="db-dot"></span>数据来自数据库，改球员需登录'
+        box.innerHTML = '<span class="db-dot"></span>管理员账户登录可编辑球员信息'
             + '<button type="button" class="db-link" data-db="login">登录编辑</button>';
     }
 
@@ -757,14 +757,13 @@ function openLogin(afterLogin) {
                 <label class="login-row"><span>邮箱</span><input type="email" id="loginEmail" value="${email}" autocomplete="username"></label>
                 <label class="login-row"><span>密码</span><input type="password" id="loginPass" autocomplete="current-password"></label>
             </div>
-            <div class="edit-foot">
-                <span class="edit-total"></span>
+            <div class="edit-foot is-center">
                 <div class="edit-btns">
                     <button type="button" class="btn btn-ghost" data-act="cancel">取消</button>
                     <button type="button" class="btn btn-primary" data-act="login">登录</button>
                 </div>
             </div>
-            <p class="edit-tip">账号在 Supabase 后台创建，具体步骤见项目里的 supabase-setup.md。</p>
+            <p class="edit-tip"></p>
         </div>`;
 
     document.body.appendChild(mask);

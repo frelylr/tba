@@ -1310,11 +1310,25 @@ body.is-locked {
 	margin-left: auto;
 }
 
+/* 登录弹窗：按钮居中 */
+.edit-foot.is-center {
+	justify-content: center;
+}
+
+.edit-foot.is-center .edit-btns {
+	margin-left: 0;
+}
+
 .edit-tip {
 	margin: 12px 0 0;
 	font-size: 0.76rem;
 	line-height: 1.5;
 	color: #94a1ae;
+}
+
+/* 没有提示内容时不占位（登录出错时由脚本写入文字再显示） */
+.edit-tip:empty {
+	display: none;
 }
 
 .edit-tip.is-error {
