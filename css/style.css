@@ -945,11 +945,11 @@ body.grouping-mode .player-card.selected::after {
 	margin: 0 auto;
 }
 
-/* ---------- 底部对比区：左雷达、右位置表，两块并排同高，不留空白 ---------- */
+/* ---------- 底部对比区：左位置表、右雷达，两块并排同高，不留空白 ---------- */
 .compare-zone {
 	margin-top: 20px;
 	display: grid;
-	grid-template-columns: minmax(288px, 0.64fr) minmax(0, 1.36fr);
+	grid-template-columns: minmax(0, 1.36fr) minmax(288px, 0.64fr);
 	gap: 16px;
 	align-items: stretch;
 }

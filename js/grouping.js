@@ -404,8 +404,8 @@
             + cardsHTML.join('')
             + '  </div>'
             + '  <div class="compare-zone">'
-            + compareHTML
             + classTableHTML(meta, half)
+            + compareHTML
             + '  </div>'
             + '</div>';
 
