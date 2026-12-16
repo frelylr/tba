@@ -44,7 +44,9 @@
     async function request(path, options) {
         options = options || {};
         var headers = { apikey: cfg().anonKey };
-        headers.Authorization = 'Bearer ' + (options.token || cfg().anonKey);
+        // 有用户 token 才带 Authorization：新项目发的是 sb_publishable_ 开头的 key，
+        // 它不是 JWT，塞进 Bearer 会被拒，所以没登录时只靠 apikey 头
+        if (options.token) headers.Authorization = 'Bearer ' + options.token;
         if (options.body) headers['Content-Type'] = 'application/json';
         if (options.prefer) headers.Prefer = options.prefer;
 
@@ -124,10 +126,9 @@
     }
 
     async function fetchPlayers() {
-        var token = (await ensureToken()) || cfg().anonKey;
-        var rows = await request('/rest/v1/' + table() + '?select=' + FIELDS + '&order=name.asc', {
-            token: token
-        });
+        var token = await ensureToken();
+        var rows = await request('/rest/v1/' + table() + '?select=' + FIELDS + '&order=name.asc',
+            token ? { token: token } : {});
         return Array.isArray(rows) ? rows : [];
     }
 

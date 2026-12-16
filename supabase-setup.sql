@@ -58,6 +58,12 @@ end $$;
 -- ---------------- 权限 ----------------
 alter table public.players enable row level security;
 
+-- 表级授权：RLS 策略只有在角色本身有权限的前提下才生效。
+-- 没有这段，anon / authenticated 连表都摸不到，会直接报 permission denied for table players
+grant usage on schema public to anon, authenticated;
+grant select on public.players to anon;
+grant select, insert, update, delete on public.players to authenticated;
+
 -- 读：所有人（页面对游客也能看）
 drop policy if exists "players readable by everyone" on public.players;
 create policy "players readable by everyone"
