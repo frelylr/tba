@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>凯亚全明星</title>
     <link rel="stylesheet" href="css/style.css">
+    <script src="js/config.js"></script>
+    <script src="js/db.js"></script>
     <script src="js/chart.js"></script>
     <script src="js/pinyin.js"></script>
     <script src="js/balance.js"></script>
@@ -27,9 +29,11 @@
                     <option value="total" selected>总能力值</option>
                 </select>
                 <input type="text" id="searchInput" class="search-input" placeholder="搜索..." autocomplete="off">
+                <button id="btnAddPlayer" class="btn btn-ghost" hidden>新增球员</button>
                 <button id="groupModeBtn" class="btn btn-primary">分组</button>
             </div>
         </div>
+        <div class="db-state" id="dbState" hidden></div>
     </div>
     <div class="group-toolbar" id="groupToolbar" hidden>
         <div class="group-toolbar-main">

@@ -35,10 +35,23 @@
     var el = {};
     var toastTimer = null;
 
+    // 球员标识统一走 id（姓名可能重名），老数据没有 id 时退回姓名
+    function pidOf(player) {
+        if (!player) return '';
+        return String(player.id != null ? player.id : player.name);
+    }
+
     // script.js 渲染卡片时会读这里，保证排序/搜索后选中态不丢
     window.tbaGrouping = {
         isSelected: function (name) {
             return state.selected.has(name);
+        },
+        // 球员被删掉后把他从已选里去掉，免得人数对不上
+        forget: function (name) {
+            if (state.selected.delete(name)) {
+                syncCards();
+                updateCount();
+            }
         }
     };
 
@@ -99,7 +112,7 @@
 
     function selectedPlayers() {
         return getPlayers().filter(function (player) {
-            return state.selected.has(player.name);
+            return state.selected.has(pidOf(player));
         });
     }
 
@@ -166,14 +179,14 @@
     function onListClick(event) {
         if (!state.active) return;
         var card = event.target.closest('.player-card');
-        if (!card || !card.dataset.name) return;
+        if (!card || !card.dataset.pid) return;
 
-        var name = card.dataset.name;
-        if (state.selected.has(name)) {
-            state.selected.delete(name);
+        var key = card.dataset.pid;
+        if (state.selected.has(key)) {
+            state.selected.delete(key);
             card.classList.remove('selected');
         } else {
-            state.selected.add(name);
+            state.selected.add(key);
             card.classList.add('selected');
         }
         updateCount();
@@ -182,9 +195,9 @@
     function selectAllVisible() {
         var cards = el.list.querySelectorAll('.player-card');
         for (var i = 0; i < cards.length; i++) {
-            var name = cards[i].dataset.name;
-            if (!name) continue;
-            state.selected.add(name);
+            var key = cards[i].dataset.pid;
+            if (!key) continue;
+            state.selected.add(key);
             cards[i].classList.add('selected');
         }
         updateCount();
@@ -200,7 +213,7 @@
     function syncCards() {
         var cards = el.list.querySelectorAll('.player-card');
         for (var i = 0; i < cards.length; i++) {
-            cards[i].classList.toggle('selected', state.selected.has(cards[i].dataset.name));
+            cards[i].classList.toggle('selected', state.selected.has(cards[i].dataset.pid));
         }
     }
 
@@ -284,7 +297,7 @@
     // 队与队互换视为同一种分法：每队成员排序后，再对所有队排序，拼成规范化 key
     function teamKey(result) {
         return result.teams.map(function (team) {
-            return team.map(function (player) { return player.name; }).sort().join('|');
+            return team.map(function (player) { return pidOf(player); }).sort().join('|');
         }).sort().join('||');
     }
 
@@ -674,7 +687,7 @@
             return ''
                 + '<li class="team-player' + (low ? ' is-low-stamina' : '') + '">'
                 + '  <span class="pos-badge pos-' + String(player.position || '').toLowerCase() + '">' + (player.position || '—') + '</span>'
-                + '  <img class="team-avatar" src="photo/' + player.photo + '" alt="' + player.name + '" onerror="this.style.visibility=\'hidden\'">'
+                + '  <img class="team-avatar" src="' + (window.tbaPhotoSrc ? window.tbaPhotoSrc(player.photo) : ('photo/' + player.photo)) + '" alt="' + player.name + '" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
                 + '  <span class="team-player-name">' + player.name + '</span>'
                 + chipHTML
                 + statHTML
