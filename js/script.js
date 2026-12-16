@@ -378,8 +378,7 @@ function openEditor(player) {
             <div class="edit-fields">
                 <label class="edit-field">
                     <span>姓名</span>
-                    <input type="text" class="edit-text" data-key="name" value="${esc(data.name)}" placeholder="必填"
-                        ${isCreate ? '' : 'readonly'} autocomplete="off">
+                    <input type="text" class="edit-text" data-key="name" value="${esc(data.name)}" placeholder="必填" autocomplete="off">
                 </label>
                 <label class="edit-field">
                     <span>号码</span>
@@ -629,7 +628,7 @@ async function saveEdit(mask, button) {
             Object.assign(editingPlayer, patch);
             closeEditor();
             refreshList();
-            toast('已保存 ' + oldName);
+            toast('已保存 ' + (values.name || oldName));
             // 换了头像就把旧图删掉，别让没用的文件一直占着存储
             if (photoUrl && oldPhoto && oldPhoto !== photoUrl) window.TbaDb.deletePhoto(oldPhoto);
         }
