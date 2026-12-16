@@ -876,6 +876,21 @@ body.grouping-mode .player-card.selected::after {
 	color: #c3cad3;
 }
 
+/* 全场结果里三个位置的角色标签：中锋轮换 / 锋线补偿 / 后卫蛇形 */
+.role-tag {
+	display: inline-block;
+	margin-left: 4px;
+	padding: 0 5px;
+	border-radius: 5px;
+	border: 1px solid rgba(67, 97, 238, 0.18);
+	background: rgba(67, 97, 238, 0.08);
+	font-size: 0.66rem;
+	font-weight: 600;
+	color: #4361ee;
+	letter-spacing: 0.2px;
+	vertical-align: 1px;
+}
+
 .stamina-table td.is-thin {
 	color: #b45309;
 	font-weight: 600;

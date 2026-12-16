@@ -120,10 +120,10 @@
     "photo": "fuyulin.png",
     "offense": 55,
     "defense": 75,
-    "stamina": 80,
-    "awareness": 40,
-    "toughness": 70,
-    "consistency": 55
+    "stamina": 60,
+    "awareness": 45,
+    "toughness": 75,
+    "consistency": 65
   },
   {
     "name": "正南",

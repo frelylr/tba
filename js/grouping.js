@@ -2,8 +2,8 @@
  * 分组功能交互层
  * 流程：点「分组」进入选人模式 → 点球员卡选中 → 选全场(2队)/半场(3队) → 开始分组 → 展示均衡分队
  * 位置按大类算：中锋 C / 锋线 SF·PF / 后卫 SG·PG（细分位置只在球员身上展示）
- * 全场：位置 > 能力 > 体能（体能看"对应位置能不能顶满"，体能差的靠轮换）
- * 半场：位置 > 能力 > 身高（三队，不轮换，体能不计）
+ * 全场 2 队：位置（硬约束）→ 中锋按体能轮换 → 后卫按能力配对 → 全队人均（差额由锋线补平）→ 体能
+ * 半场 3 队：位置 > 能力 > 身高（三队，不轮换，体能不计）
  */
 (function () {
     'use strict';
@@ -12,6 +12,12 @@
     var CLASS_ORDER = ['C', 'F', 'G'];
     var CLASS_LABELS = { C: '中锋', F: '锋线', G: '后卫', UNK: '未知' };
     var CLASS_TIPS = { C: '中锋', F: '锋线（小前 SF + 大前 PF）', G: '后卫（分卫 SG + 控卫 PG）', UNK: '未填位置' };
+    // 全场 2 队的三个位置各有分工：中锋按体能轮换、后卫按能力配对随机拆、锋线负责补平全队人均
+    var ROLE_TAGS = {
+        C: { text: '轮换', tip: '中锋只有一个坑位：体能最好的单人打满，其余去人多的那队轮换' },
+        F: { text: '补偿', tip: '锋线负责把两队的全队人均补平：后卫/中锋差多少，这里就补多少' },
+        G: { text: '配对', tip: '后卫按能力从高到低两两配对，每对拆到两队、左右随机（强后卫带弱前锋）' }
+    };
     var CATEGORY_LABELS = ['进攻', '防守', '体能', '意识', '韧性', '稳定性'];
     var TEAM_COLORS = { a: '#ff6b35', b: '#4361ee', c: '#16a34a' };
     var TEAM_TINTS = { a: 'rgba(255, 107, 53, 0.18)', b: 'rgba(67, 97, 238, 0.18)', c: 'rgba(22, 163, 74, 0.18)' };
@@ -236,12 +242,37 @@
         scrollToEl(el.result, 16);
     }
 
+    /**
+     * 从候选池里挑出"同一档"的分法：位置人数、中锋轮换、后卫配对全部达标，
+     * 全队人均差最多再多 4.2 分（后卫是随机拆的，个别搭配锋线补不平，会留下几分差值）。
+     * 这一档里往往有好几种等价排法（后卫每对的左右方向、末位去谁那边），
+     * 随机挑一个，避免每次点分组都是同一套人员搭配。
+     */
+    function pickResult(pool) {
+        if (!pool.length) return null;
+        var best = pool[0].meta;
+        var half = best.teamCount > 2;
+        var cands = pool.filter(function (item) {
+            var m = item.meta;
+            if (m.posDiff !== best.posDiff) return false;
+            if (half) {
+                return m.classAvgDiff <= best.classAvgDiff + 0.05
+                    && m.heightSpread <= best.heightSpread + 2;
+            }
+            return m.rotateCost <= best.rotateCost
+                && (m.orderDiff || 0) <= (best.orderDiff || 0)
+                && m.avgDiff <= best.avgDiff + 4.2;
+        });
+        if (!cands.length) return pool[0];
+        return cands[Math.floor(Math.random() * cands.length)];
+    }
+
     function showResult(players) {
-        // 多跑几次取最优：按 optOrder 的优先级逐级比较
-        var result = window.TbaBalance.splitMany(players, {
+        // 多跑几次取最优：按优先级筛出同一档的分法，再在里面随机挑一个
+        var result = pickResult(window.TbaBalance.splitMany(players, {
             teams: state.teamCount,
             attempts: state.teamCount === 3 ? 14 : 12
-        })[0];
+        }));
 
         state.seen = new Set();
         state.lastKey = teamKey(result);
@@ -258,38 +289,41 @@
     }
 
     function qualityOf(meta) {
-        // 全场：轮换安排 > 位置能力均值 > 位置体能均值；半场：位置能力均值 > 均高
+        // 全场：中锋轮换 > 后卫配对 > 全队人均；半场：位置能力均值 > 均高
         return meta.teamCount > 2
             ? meta.classAvgDiff * 10 + meta.heightSpread
-            : meta.rotateCost * 1000 + meta.classAvgDiff * 10 + meta.classStaminaDiff;
+            : meta.rotateCost * 10000 + (meta.orderDiff || 0) * 100 + meta.avgDiff * 10 + meta.classStaminaDiff;
     }
 
-    // 从候选里挑一套没出现过的，优先级不降太狠的前提下保留一点随机性
+    // 从候选里挑一套没出现过的；只要还在同一档里就等概率随机，不按分数排座次
     function pickCandidate(pool, allow) {
         var usable = pool.filter(function (result) { return allow(result.meta); });
-        var fresh = usable.filter(function (result) {
+        var seenKey = {};
+        var distinct = [];
+        usable.forEach(function (result) {
+            var key = teamKey(result);
+            if (seenKey[key]) return;
+            seenKey[key] = true;
+            distinct.push(result);
+        });
+        var fresh = distinct.filter(function (result) {
             var key = teamKey(result);
             return key !== state.lastKey && !state.seen.has(key);
         });
 
         if (!fresh.length) {
-            fresh = usable.filter(function (result) {
+            fresh = distinct.filter(function (result) {
                 return teamKey(result) !== state.lastKey;
             });
         }
         if (!fresh.length) return null;
 
-        fresh.sort(function (x, y) {
-            return qualityOf(x.meta) - qualityOf(y.meta);
-        });
-
-        var top = fresh.slice(0, Math.min(2, fresh.length));
-        return top[Math.floor(Math.random() * top.length)];
+        return fresh[Math.floor(Math.random() * fresh.length)];
     }
 
     /**
-     * 换个分法：位置人数不动（位置是硬约束），轮换安排不降级，各位置能力均值别超过最优解太多，
-     * 在这样的组合里换一套；实在没有就退一档（位置能力均值多 5 分以内）。
+     * 换个分法：位置人数不动（位置是硬约束），中锋轮换不降级、后卫配对不破，
+     * 全队人均别超过最优解太多；实在没有就退一档（人均多 8 分以内）。
      */
     function reshuffle(players) {
         var many = window.TbaBalance.splitMany(players, {
@@ -304,10 +338,21 @@
         many.forEach(function (result) {
             var meta = result.meta;
             if (meta.posDiff !== best.posDiff) return;
-            if (!half && meta.rotateCost > best.rotateCost) return;
-            if (meta.classAvgDiff <= best.classAvgDiff + 0.05) {
+
+            if (half) {
+                if (meta.classAvgDiff <= best.classAvgDiff + 0.05) {
+                    sameTier.push(result);
+                } else if (meta.classAvgDiff <= best.classAvgDiff + 5) {
+                    nextTier.push(result);
+                }
+                return;
+            }
+
+            if (meta.rotateCost > best.rotateCost) return;
+            if ((meta.orderDiff || 0) > (best.orderDiff || 0)) return;
+            if (meta.avgDiff <= best.avgDiff + 4.2) {
                 sameTier.push(result);
-            } else if (meta.classAvgDiff <= best.classAvgDiff + 5) {
+            } else if (meta.avgDiff <= best.avgDiff + 8) {
                 nextTier.push(result);
             }
         });
@@ -334,7 +379,6 @@
         var total = teams.reduce(function (sum, team) { return sum + team.size; }, 0);
         var extraPos = Math.max(0, meta.posDiff - meta.posMin);
         var chips = [];
-        var noteText = '';
 
         if (half) {
             chips.push(chipHTML('各位置能力均值差',
@@ -346,35 +390,29 @@
             chips.push(chipHTML('位置人数', extraPos ? '差 ' + meta.posDiff : '已摊平', extraPos >= 2));
             chips.push(chipHTML('人数', total + ' 人'));
         } else {
-            // 1v2 的位置（单人顶）是轮换优先、故意让位能力的，单独说明，不混进"各位置均值差"
-            var forced = [];
-            var evenAvg = 0;
+            // 1v2 的中锋（单人顶）是轮换优先、故意让位能力的，这里只统计体能差、不再单独出提示
             var evenStamina = 0;
             CLASS_ORDER.forEach(function (name) {
                 var ca = teams[0].classes[name] || 0;
                 var cb = teams[1].classes[name] || 0;
-                var aa = teams[0].classAbility ? teams[0].classAbility[name] : null;
-                var ab = teams[1].classAbility ? teams[1].classAbility[name] : null;
                 var sa = teams[0].classStaminaAvg ? teams[0].classStaminaAvg[name] : null;
                 var sb = teams[1].classStaminaAvg ? teams[1].classStaminaAvg[name] : null;
-                if (aa === null || ab === null) return;
-                if (ca && cb && Math.min(ca, cb) === 1 && ca !== cb) {
-                    forced.push(CLASS_LABELS[name] + ' ' + ca + 'v' + cb + ' 单人留体能最好的那个（打满全场，另一队轮换）');
+                // 只有中锋的 1v2 是"体能优先、故意让位能力"
+                if (name === 'C' && ca && cb && Math.min(ca, cb) === 1 && ca !== cb) {
                     return;
                 }
-                evenAvg += Math.abs(aa - ab);
                 if (sa !== null && sb !== null) evenStamina += Math.abs(sa - sb);
             });
 
-            chips.push(chipHTML('各位置能力均值差',
-                evenAvg < 0.05 ? '完全一致' : evenAvg.toFixed(1) + ' 分', evenAvg >= 10));
+            // 主指标改成全队人均：后卫按配对分、中锋按体能轮换，差额由锋线补平
+            chips.push(chipHTML('全队人均差',
+                meta.avgDiff < 0.05 ? '完全一致' : meta.avgDiff.toFixed(1) + ' 分', meta.avgDiff >= 5));
             chips.push(chipHTML('各位置体能均值差', evenStamina.toFixed(1) + ' 分', evenStamina >= 10));
             chips.push(chipHTML('位置人数', extraPos ? '差 ' + meta.posDiff : '已摊平', extraPos >= 2));
             chips.push(chipHTML('人数', total + ' 人'));
             if (teams[0].size !== teams[1].size) {
                 chips.push(chipHTML('多一人', sizeNote(teams)));
             }
-            noteText = forced.join(' / ');
         }
 
         var compareHTML = comparePanelHTML(meta, half);
@@ -388,7 +426,6 @@
             + '    <div class="group-result-title">'
             + '      <h2>分组结果<span class="mode-tag">' + modeLabel(meta.teamCount) + '</span></h2>'
             + '      <div class="result-chips">' + chips.join('') + '</div>'
-            + (noteText ? '      <p class="group-result-note">' + noteText + '</p>' : '')
             + '    </div>'
             + '    <div class="group-result-actions">'
             + '      <div class="mode-switch" role="group" aria-label="切换赛制">'
@@ -512,6 +549,8 @@
 
         function rowsFor(name, badgeHTML, counts, tag) {
             var total = name === '__total__';
+            // 锋线是补偿项、后卫按配对分，这两行的能力均值差是"设计使然"，不标红
+            var softAbility = name === 'F' || name === 'G';
             // 人数不平（有人数=1）的位置属于"靠轮换"的位置，整行都不比均值，避免反推出个人数值
             var present = counts.filter(function (c) { return c > 0; });
             var rotationClass = !total && present.length > 1
@@ -537,7 +576,9 @@
                 var diff = diffOf(metric.key, values, visibleCounts);
                 var diffHTML = diff === null
                     ? '<td class="stamina-gap is-na">—</td>'
-                    : '<td class="stamina-gap' + wideCls(metric.key, diff) + '">' + Math.round(diff) + '</td>';
+                    : '<td class="stamina-gap'
+                        + ((softAbility && metric.key === 'ability') ? '' : wideCls(metric.key, diff))
+                        + '">' + Math.round(diff) + '</td>';
 
                 html += '<tr class="metric-row">'
                     + (mi === 0 ? '<td class="class-cell" rowspan="' + metrics.length + '">' + badgeHTML + tag + '</td>' : '')
@@ -557,10 +598,14 @@
 
             var badgeHTML = '<span class="pos-badge pos-' + name.toLowerCase() + '" title="' + CLASS_TIPS[name] + '">'
                 + CLASS_LABELS[name] + '</span>';
-            var tag = (present.length > 1 && Math.min.apply(null, present) !== Math.max.apply(null, present))
-                ? '<span class="stamina-tag" title="各队该位置人数不平，人少那队只能靠一个人顶">'
-                    + Math.min.apply(null, present) + 'v' + Math.max.apply(null, present) + '</span>'
-                : '';
+            var tag = '';
+            if (present.length > 1 && Math.min.apply(null, present) !== Math.max.apply(null, present)) {
+                tag += '<span class="stamina-tag" title="各队该位置人数不平，人少那队只能靠一个人顶">'
+                    + Math.min.apply(null, present) + 'v' + Math.max.apply(null, present) + '</span>';
+            }
+            if (!half && ROLE_TAGS[name]) {
+                tag += '<span class="role-tag" title="' + ROLE_TAGS[name].tip + '">' + ROLE_TAGS[name].text + '</span>';
+            }
             body += rowsFor(name, badgeHTML, counts, tag);
         });
 
@@ -576,10 +621,11 @@
             ? '优先级：位置人数 → 各位置能力均值 → 各位置均高。半场三队不轮换，体能不计入。'
                 + '「差」是该指标三队之间的极差；人数 0 或 1 是无法再分的正常情况，能力差 ≥10 分、均高差 ≥2cm 标红。'
                 + '每队各 1 人的位置（比如三队各 1 个中锋），均值由具体的人决定，怎么分都压不平，不计入标题里的总差。'
-            : '优先级：位置人数 → 轮换安排 → 各位置能力均值 → 各位置体能均值。位置按大类算：中锋 / 锋线（小前+大前）/ 后卫（分卫+控卫）。'
-                + '人数 1v2 的位置，体能最好的那个人留给「一个人顶」的那队（打满全场），'
-                + '体能差的两人去人多的那队打轮换，所以这里的能力均值会差开，是故意让位给轮换的。'
-                + '「差」是该指标两队之间的极差（能力 100 分制）；某个位置只有 1 人时，能力均值等于个人能力值，一律显示「—」。';
+            : '优先级：位置人数 → 中锋轮换 → 后卫配对 → 全队人均（差额由锋线补平）→ 各位置体能均值。'
+                + '中锋只有一个坑位：体能最好的那个单人打满全场，其余去人多的那队轮换，所以中锋能力均值天生会差开；'
+                + '后卫按能力从高到低两两配对（第1-2名一对、第3-4名一对…），每对左右随机拆到两队，人数为奇数时多出的那个随机补位，不会有人永远绑定；';
+                + '剩下的差额全由锋线承担（强后卫那队配弱一点的前锋），所以锋线这行差得多是正常的。'
+                + '判断两队是否均衡，看最下面「全队」那一行的能力均值差；某个位置只有 1 人时，能力均值等于个人能力值，一律显示「—」。';
 
         return ''
             + '<div class="stamina-panel">'

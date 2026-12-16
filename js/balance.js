@@ -39,6 +39,14 @@
     var CLASS_OF = { C: 'C', PF: 'F', SF: 'F', SG: 'G', PG: 'G' };
     var UNKNOWN = 'UNK';
     var POS_TOTAL = POSITION_CLASSES.length + 1;
+    // 轮换优先只针对中锋：场上只有一个中锋坑位，人少那队必须留体能最好的顶满，
+    // 锋线/后卫人多可以互相顶，先比能力均值更合理。
+    var ROTATION_CLASS = POSITION_CLASSES.indexOf('C');
+    // 后卫走"配对"：能力从高到低两两配对，每对随机拆到两队，末位随机
+    var GUARD_CLASS = POSITION_CLASSES.indexOf('G');
+    // 锋线是唯一的补偿项：后卫/中锋让出来的差额由锋线吃掉，这里给它一个上限，别补偿到一边倒
+    var COMPENSATE_CLASS = POSITION_CLASSES.indexOf('F');
+    var COMPENSATE_LIMIT = 25;
 
     var LOW_STAMINA = 60;       // 体能 ≤ 此值视为“需要轮换”
     var ABILITY_BUCKET = 10;    // 总能力差在此范围内算同一档（内部排序用）
@@ -237,6 +245,112 @@
     }
 
     /**
+     * 后卫配对方案：按能力降序两两配对（1-2、3-4、5-6……），
+     * 每一对里「强的」和「弱的」各去一队，具体哪边随机；
+     * 多出来的那一个（人数为奇数时）随机丢给还有名额的那队。
+     * 这样既保证两队后卫实力接近，又不会出现"某两个人永远绑在一起"。
+     */
+    function pairPlan(counts) {
+        var rem = [counts[0], counts[1]];
+        var plan = [];
+        var total = rem[0] + rem[1];
+        var k;
+
+        for (k = 0; k + 1 < total; k += 2) {
+            var first;
+            if (rem[0] > 0 && rem[1] > 0) {
+                first = Math.random() < 0.5 ? 0 : 1;
+            } else {
+                // 有一边名额用完：这一对只能都塞给另一边，属于人数被位置卡死的极端情况
+                first = rem[0] >= 2 ? 0 : (rem[1] >= 2 ? 1 : (rem[0] > 0 ? 0 : 1));
+            }
+            var second = 1 - first;
+            if (rem[first] <= 0) {
+                first = rem[0] > 0 ? 0 : 1;
+                second = first;
+            }
+            if (rem[first] > 0) {
+                rem[first]--;
+                plan.push(first);
+            }
+            if (rem[second] > 0) {
+                rem[second]--;
+                plan.push(second);
+            }
+        }
+
+        // 奇数人数：剩下的一个随机去还有空位的队
+        if (plan.length < total) {
+            var slot;
+            if (rem[0] > 0 && rem[1] > 0) slot = Math.random() < 0.5 ? 0 : 1;
+            else slot = rem[0] > 0 ? 0 : 1;
+            plan.push(slot);
+        }
+        return plan;
+    }
+
+    /**
+     * 配对违规数：每一对（1-2、3-4……）被拆到两队算合规，
+     * 同一对落在同一队算一次违规，0 表示完全按配对规则分好了
+     */
+    function pairViolations(teams, stats) {
+        if (!stats[0].count[GUARD_CLASS] || !stats[1].count[GUARD_CLASS]) return 0;
+
+        var list = [];
+        var i;
+        for (i = 0; i < teams.length; i++) {
+            var teamIndex = i;
+            teams[i].forEach(function (entry) {
+                if (entry.ci === GUARD_CLASS) list.push({ total: entry.total, team: teamIndex });
+            });
+        }
+        list.sort(function (a, b) { return b.total - a.total; });
+
+        var bad = 0;
+        var k;
+        for (k = 0; k + 1 < list.length; k += 2) {
+            if (list[k].team === list[k + 1].team) bad++;
+        }
+        return bad;
+    }
+
+    /**
+     * 把后卫按配对规则摆好（搜索可能卡在局部最优，这里直接摆），
+     * 只动后卫，各队人数和位置人数都不变；之后再由锋线去补平均。
+     */
+    function applyPairs(teams) {
+        if (teams.length !== 2) return teams;
+
+        var counts = [0, 0];
+        var i;
+        for (i = 0; i < 2; i++) {
+            teams[i].forEach(function (entry) {
+                if (entry.ci === GUARD_CLASS) counts[i]++;
+            });
+        }
+        if (!counts[0] || !counts[1]) return teams;
+
+        var guards = [];
+        for (i = 0; i < 2; i++) {
+            teams[i].forEach(function (entry) {
+                if (entry.ci === GUARD_CLASS) guards.push(entry);
+            });
+        }
+        guards.sort(function (a, b) { return b.total - a.total; });
+
+        var plan = pairPlan(counts);
+        var next = [[], []];
+        for (i = 0; i < 2; i++) {
+            teams[i].forEach(function (entry) {
+                if (entry.ci !== GUARD_CLASS) next[i].push(entry);
+            });
+        }
+        for (i = 0; i < plan.length; i++) next[plan[i]].push(guards[i]);
+
+        return next;
+    }
+
+    /**
      * 衡量一套分组
      * posSpread      各位置大类人数（中锋/锋线/后卫）极差之和（第一优先级，2 队时等于位置差）
      * classAvgSpread 同一大类里各队「能力均值」极差之和（第二优先级）
@@ -324,7 +438,10 @@
                 }
                 staminaCover += gap;
 
-                // 轮换是否安排对了：人多的那队负责轮换，人少的那队要留体能最好的人
+                // 轮换安排只对中锋成立：一个坑位、谁顶谁打满，其他位置先看能力
+                if (p !== ROTATION_CLASS) continue;
+
+                // 人多的那队负责轮换，人少的那队要留体能最好的人
                 var few = ca < cb ? 0 : 1;
                 var many = 1 - few;
                 var fewCount = stats[few].count[p];
@@ -341,6 +458,18 @@
                 if (manyCount >= 2 && manySum < STAMINA_FULL) {
                     rotateCost += STAMINA_FULL - manySum;
                 }
+            }
+        }
+
+        // 后卫配对违规数 + 锋线补偿是否超出上限（都是 2 队全场专用）
+        var orderCost = 0;
+        var frontOver = 0;
+        if (n === 2) {
+            orderCost = pairViolations(teams, stats);
+            if (stats[0].count[COMPENSATE_CLASS] && stats[1].count[COMPENSATE_CLASS]) {
+                var frontA = stats[0].abSum[COMPENSATE_CLASS] / stats[0].count[COMPENSATE_CLASS];
+                var frontB = stats[1].abSum[COMPENSATE_CLASS] / stats[1].count[COMPENSATE_CLASS];
+                frontOver = Math.max(0, Math.abs(frontA - frontB) - COMPENSATE_LIMIT);
             }
         }
 
@@ -409,6 +538,8 @@
             staminaCover: staminaCover,
             staminaPair: staminaPair,
             rotateCost: rotateCost,
+            orderCost: orderCost,
+            frontOver: frontOver,
             staminaDiff: Math.max.apply(null, staminaSums) - Math.min.apply(null, staminaSums),
             heightSpread: heightSpread,
             heightKnown: heightKnown,
@@ -421,26 +552,22 @@
 
     /**
      * 比较用的键顺序（依次比较，前一项相同才看后一项）
-     * 位置 → 位置能力均值 → 位置体能均值，是用户指定的前三级
-     *   位置：中锋 / 锋线 / 后卫三个大类的人数，不抠 PG/SG/SF/PF/C
-     *   位置能力均值：每个大类里各队的「人均能力」要对得上（不是全队人均）
-     *   位置体能均值：每个大类里各队的「人均体能」要对得上（只用于全场）
-     * 后面几项只在前面全部打平时才起作用，用来兜底全局均衡
-     * 全场 2 队：位置人数 > 轮换安排 > 位置能力均值 > 位置体能均值 > 全队人均能力档 > 对位体能 > 体能总量 > 其余五项
-     *   轮换安排排在能力均值之前：某个大类只有 1 个人能顶时，必须先把这个大类体能最好的留给他
-     *   （他能打满全场），体力差的两个人去人多的那队轮换。这是用户明确要求的：
-     *   中锋 3 人时，体能 90 的那个单人一队打满，60 和 40 的两人轮换，哪怕这样两队中锋能力均值会差开。
+     * 全场 2 队：位置人数 > 中锋轮换 > 后卫配对分配 > 锋线补偿是否超上限 > 全队人均能力 > 体能 > 其余
+     *   位置人数：中锋 / 锋线 / 后卫三个大类的人数，不抠 PG/SG/SF/PF/C（硬约束）
+     *   中锋轮换：中锋 1v2 时，体能最好的那个留给单人那队打满全场
+     *   后卫配对：按能力两两配对，每对随机拆开，不会有人永远绑定
+     *   全队人均：因为场上人数相同，两队比的是人均；差额全部由锋线去补（比如强后卫带弱前锋）
      * 半场 3 队：位置人数 > 位置能力均值 > 平均身高 > 全队人均能力 > 其余五项
      */
     function keyOrder(mode, teamCount) {
         if (teamCount > 2) {
             return ['posSpread', 'classAvgSpread', 'heightSpread', 'avgSpread', 'catSpread'];
         }
-        if (mode === 'ability') {
-            // 只在"位置差已经卡死"的批次里用：轮换安排不降级，再压位置能力均值和全局人均
-            return ['rotateCost', 'classAvgSpread', 'avgBucket', 'posSpread', 'classStaminaSpread', 'staminaPair', 'staminaDiff', 'catSpread'];
-        }
-        return ['posSpread', 'rotateCost', 'classAvgSpread', 'classStaminaSpread', 'avgBucket', 'staminaPair', 'staminaDiff', 'catSpread'];
+        // 中锋轮换 > 后卫配对 > 全队人均（差额由锋线补）> 锋线补偿别太夸张 > 体能
+        return [
+            'posSpread', 'rotateCost', 'orderCost',
+            'avgBucket', 'avgSpread', 'frontOver', 'classStaminaSpread', 'staminaPair', 'staminaDiff', 'catSpread'
+        ];
     }
 
     // 字典序比较：负数表示 x 更优
@@ -464,6 +591,9 @@
         var cap = options.maxPosDiff;
         var abilityCap = options.maxAbilityDiff;
         var maxRounds = options.maxRounds || 60;
+        // 锁住后卫：配对的左右方向已经定好，搜索只许动中锋和锋线，
+        // 否则它会把后卫换回去"求最平衡"，配对随机性就被抹掉了
+        var lockGuards = !!options.lockGuards;
         var current = measure(teams);
         var round;
         var a;
@@ -496,6 +626,7 @@
                         for (j = 0; j < tb.length; j++) {
                             var x = ta[i];
                             var y = tb[j];
+                            if (lockGuards && (x.ci === GUARD_CLASS || y.ci === GUARD_CLASS)) continue;
                             ta[i] = y;
                             tb[j] = x;
 
@@ -726,6 +857,9 @@
                 staminaCoverDiff: m.staminaCover,
                 staminaPairDiff: m.staminaPair,
                 rotateCost: m.rotateCost,
+                orderDiff: m.orderCost,
+                frontOver: m.frontOver,
+                frontLimit: COMPENSATE_LIMIT,
                 staminaDiff: m.staminaDiff,
                 staminaFull: STAMINA_FULL,
                 heightSpread: m.heightSpread,
@@ -763,12 +897,27 @@
         }
 
         var seeded = options.randomSeed ? randomSeed(entries, teamCount) : seed(entries, teamCount);
-        var metrics = optimize(seeded, {
+        var plan = {
             mode: options.mode,
             maxPosDiff: options.maxPosDiff,
             maxAbilityDiff: options.maxAbilityDiff
-        });
-        return buildResult(seeded, metrics, options.mode);
+        };
+        optimize(seeded, plan);
+
+        // 全场 2 队：先把后卫按配对规则摆正（每对的左右方向随机），
+        // 之后搜索只许动中锋和锋线，把全队人均补平——后卫的随机搭配不会再被改回去
+        if (teamCount === 2) {
+            var ordered = applyPairs(seeded);
+            var locked = {
+                mode: options.mode,
+                maxPosDiff: options.maxPosDiff,
+                maxAbilityDiff: options.maxAbilityDiff,
+                lockGuards: true
+            };
+            return buildResult(ordered, optimize(ordered, locked), options.mode);
+        }
+
+        return buildResult(seeded, optimize(seeded, plan), options.mode);
     }
 
     // 按 meta 上的指标做同样的字典序比较（mode 显式传入，避免不同批次混在一起比时口径不一致）
@@ -776,10 +925,11 @@
         var keys;
         if (x.teamCount > 2) {
             keys = ['posDiff', 'classAvgDiff', 'heightSpread', 'avgDiff', 'catSpread'];
-        } else if (mode === 'ability') {
-            keys = ['rotateCost', 'classAvgDiff', 'avgBucket', 'posDiff', 'classStaminaDiff', 'staminaPairDiff', 'staminaDiff', 'catSpread'];
         } else {
-            keys = ['posDiff', 'rotateCost', 'classAvgDiff', 'classStaminaDiff', 'avgBucket', 'staminaPairDiff', 'staminaDiff', 'catSpread'];
+            keys = [
+                'posDiff', 'rotateCost', 'orderDiff',
+                'avgBucket', 'avgDiff', 'frontOver', 'classStaminaDiff', 'staminaPairDiff', 'staminaDiff', 'catSpread'
+            ];
         }
         for (var i = 0; i < keys.length; i++) {
             var d = (x[keys[i]] || 0) - (y[keys[i]] || 0);
