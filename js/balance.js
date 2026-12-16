@@ -5,7 +5,9 @@
  *   全场 2 队：位置 —— 能力值 —— 体能（先“断档”，再“对位”）—— 其余五项形状
  *   半场 3 队：位置 —— 能力值 —— 平均身高 —— 其余五项形状
  *
- * 位置：每个位置在各队之间的人数差（最大减最小）尽量小，不可能再低时取理论最小值。
+ * 位置：按「大类」算，不抠细分位置 —— 中锋 C / 锋线 SF+PF / 后卫 SG+PG 三类
+ *   （实际打球时小前大前互换、分卫控卫互换都没问题，卡死五个细分位置反而分不匀）。
+ *   每个大类在各队之间的人数差（最大减最小）尽量小，不可能再低时取理论最小值。
  * 能力：一律按「人均」比（场上同时在场人数相同，比总量等于看谁队里人多），
  *   即各队（总能力 ÷ 人数）的最大差，5 分以内视为同一档，档内交给下一项决定。
  *
@@ -30,9 +32,13 @@
     'use strict';
 
     var CATEGORIES = ['offense', 'defense', 'stamina', 'awareness', 'toughness', 'consistency'];
+    // 细分位置只用于展示（球员身上的 PG/SG/SF/PF/C 标签）
     var POSITIONS = ['PG', 'SG', 'SF', 'PF', 'C'];
+    // 分组只认这三类：中锋 / 锋线（小前+大前）/ 后卫（分卫+控卫）
+    var POSITION_CLASSES = ['C', 'F', 'G'];
+    var CLASS_OF = { C: 'C', PF: 'F', SF: 'F', SG: 'G', PG: 'G' };
     var UNKNOWN = 'UNK';
-    var POS_TOTAL = POSITIONS.length + 1;
+    var POS_TOTAL = POSITION_CLASSES.length + 1;
 
     var LOW_STAMINA = 60;       // 体能 ≤ 此值视为“需要轮换”
     var ABILITY_BUCKET = 10;    // 总能力差在此范围内算同一档（内部排序用）
@@ -71,6 +77,17 @@
         return POSITIONS[index] || UNKNOWN;
     }
 
+    // 细分位置 → 位置大类下标（C / 锋线 / 后卫 / 未知）
+    function classIndexOf(player) {
+        var cls = player ? CLASS_OF[player.position] : null;
+        var i = cls ? POSITION_CLASSES.indexOf(cls) : -1;
+        return i < 0 ? POSITION_CLASSES.length : i;
+    }
+
+    function className(index) {
+        return POSITION_CLASSES[index] || UNKNOWN;
+    }
+
     function toEntry(player, jitter) {
         var total = totalOf(player);
         return {
@@ -79,6 +96,8 @@
             stamina: staminaOf(player),
             height: heightOf(player),
             pi: posIndexOf(player),
+            // 分组用的位置大类（中锋 / 锋线 / 后卫），模糊化的就是这一层
+            ci: classIndexOf(player),
             // 扰动只影响先后顺序，用于“换个分法”时换一套同样均衡的组合
             sortKey: total + (jitter ? Math.random() * jitter : 0)
         };
@@ -108,7 +127,7 @@
     /**
      * 第一步：贪心铺底
      * 人数先锁死（各队相差不超过 1 人），再按能力从高到低分配：
-     * 优先去「该位置人最少」的队，其次人最少的队，最后总能力最低的队。
+     * 优先去「该位置大类人最少」的队，其次人最少的队，最后总能力最低的队。
      */
     function seed(entries, teamCount) {
         var teams = emptyTeams(teamCount);
@@ -133,7 +152,7 @@
 
             for (t = 0; t < teamCount; t++) {
                 if (teams[t].length >= caps[t]) continue;
-                var c = counts[t][entry.pi];
+                var c = counts[t][entry.ci];
                 var size = teams[t].length;
                 var total = totals[t];
                 if (pick < 0
@@ -149,7 +168,7 @@
 
             if (pick < 0) return;
             teams[pick].push(entry);
-            counts[pick][entry.pi]++;
+            counts[pick][entry.ci]++;
             totals[pick] += entry.total;
         });
 
@@ -179,6 +198,7 @@
     function collect(team) {
         var s = {
             count: zeroCounts(),
+            abSum: [],
             stamina: [],
             cats: [],
             total: 0,
@@ -189,13 +209,17 @@
         };
         var i;
 
-        for (i = 0; i < POS_TOTAL; i++) s.stamina.push(0);
+        for (i = 0; i < POS_TOTAL; i++) {
+            s.stamina.push(0);
+            s.abSum.push(0);
+        }
         for (i = 0; i < CATEGORIES.length; i++) s.cats.push(0);
 
         for (i = 0; i < team.length; i++) {
             var entry = team[i];
-            s.count[entry.pi]++;
-            s.stamina[entry.pi] += entry.stamina;
+            s.count[entry.ci]++;
+            s.abSum[entry.ci] += entry.total;
+            s.stamina[entry.ci] += entry.stamina;
             s.total += entry.total;
             s.staminaSum += entry.stamina;
             if (entry.stamina <= LOW_STAMINA) s.low++;
@@ -214,15 +238,17 @@
 
     /**
      * 衡量一套分组
-     * posSpread      各位置人数极差之和（第一优先级，2 队时等于原来的位置差）
+     * posSpread      各位置大类人数（中锋/锋线/后卫）极差之和（第一优先级，2 队时等于位置差）
+     * classAvgSpread 同一大类里各队「能力均值」极差之和（第二优先级）
+     * classStaminaSpread 同一大类里各队「体能均值」极差之和（第三优先级，全场 2 队）
      * sizes          各队人数
      * abilitySpread  各队总能力值的最大差（仅供参考，不参与排序）
      * avgTotals      各队人均能力值
      * avgSpread      人均能力值的最大差（排序用的能力口径）
      * avgBucket      人均能力差所在档（5 分一档）
      * bucket         总能力差所在档（10 分一档，内部备用）
-     * staminaCover   人数不平的位置上，体能覆盖的差（断档风险，只算 2 队）
-     * staminaPair    人数相同的位置上，体能覆盖的差（对位体能，只算 2 队）
+     * staminaCover   人数不平的大类上，体能覆盖的差（断档风险，只算 2 队）
+     * staminaPair    人数相同的大类上，体能覆盖的差（对位体能，只算 2 队）
      * heightSpread   各队平均身高的最大差（半场用）
      * catSpread      其余五项能力的极差之和
      */
@@ -245,6 +271,39 @@
                 if (c < lo) lo = c;
             }
             posSpread += hi - lo;
+        }
+
+        // 第二、三优先级：同一个大类里，各队的「能力均值」「体能均值」也要对得上
+        // 只算至少两队都有人打的大类；只有一边有人的大类属于位置问题，交给 posSpread
+        // 另外跳过「每队各 1 人」的大类：3 个人分 3 队，怎么排都是这 3 个人，均值差恒定，压不动
+        var classAvgSpread = 0;
+        var classStaminaSpread = 0;
+        for (p = 0; p < POS_TOTAL; p++) {
+            var avgHi = -Infinity;
+            var avgLo = Infinity;
+            var stHi = -Infinity;
+            var stLo = Infinity;
+            var present = 0;
+            var allSingle = true;
+            for (i = 0; i < n; i++) {
+                var cnt = stats[i].count[p];
+                if (!cnt) {
+                    allSingle = false;
+                    continue;
+                }
+                if (cnt !== 1) allSingle = false;
+                present++;
+                var avgP = stats[i].abSum[p] / cnt;
+                var stP = stats[i].stamina[p] / cnt;
+                if (avgP > avgHi) avgHi = avgP;
+                if (avgP < avgLo) avgLo = avgP;
+                if (stP > stHi) stHi = stP;
+                if (stP < stLo) stLo = stP;
+            }
+            if (present >= 2 && !allSingle) {
+                classAvgSpread += avgHi - avgLo;
+                classStaminaSpread += stHi - stLo;
+            }
         }
 
         var staminaCover = 0;
@@ -340,6 +399,8 @@
             stats: stats,
             sizes: sizes,
             posSpread: posSpread,
+            classAvgSpread: classAvgSpread,
+            classStaminaSpread: classStaminaSpread,
             abilitySpread: abilitySpread,
             avgTotals: avgTotals,
             avgSpread: avgSpread,
@@ -360,20 +421,26 @@
 
     /**
      * 比较用的键顺序（依次比较，前一项相同才看后一项）
-     * 能力一律按"人均"比（场上同时在场人数相同，比总量对人多那队不公平）
-     * 全场 2 队：位置人数 > 轮换安排（体能差的去人多那队）> 人均能力档 > 对位体能 > 体能总量 > 其余五项
-     * 半场 3 队：位置人数 > 人均能力档 > 平均身高 > 人均能力值 > 其余五项
-     * 注意：位置人数是硬约束，任何批次都不允许为了能力或体能去让步（在 splitMany 里用 maxPosDiff 卡死）
+     * 位置 → 位置能力均值 → 位置体能均值，是用户指定的前三级
+     *   位置：中锋 / 锋线 / 后卫三个大类的人数，不抠 PG/SG/SF/PF/C
+     *   位置能力均值：每个大类里各队的「人均能力」要对得上（不是全队人均）
+     *   位置体能均值：每个大类里各队的「人均体能」要对得上（只用于全场）
+     * 后面几项只在前面全部打平时才起作用，用来兜底全局均衡
+     * 全场 2 队：位置人数 > 轮换安排 > 位置能力均值 > 位置体能均值 > 全队人均能力档 > 对位体能 > 体能总量 > 其余五项
+     *   轮换安排排在能力均值之前：某个大类只有 1 个人能顶时，必须先把这个大类体能最好的留给他
+     *   （他能打满全场），体力差的两个人去人多的那队轮换。这是用户明确要求的：
+     *   中锋 3 人时，体能 90 的那个单人一队打满，60 和 40 的两人轮换，哪怕这样两队中锋能力均值会差开。
+     * 半场 3 队：位置人数 > 位置能力均值 > 平均身高 > 全队人均能力 > 其余五项
      */
     function keyOrder(mode, teamCount) {
         if (teamCount > 2) {
-            return ['posSpread', 'avgBucket', 'heightSpread', 'avgSpread', 'catSpread'];
+            return ['posSpread', 'classAvgSpread', 'heightSpread', 'avgSpread', 'catSpread'];
         }
         if (mode === 'ability') {
-            // 只在"位置差已经卡死"的批次里用：先压人均能力，再看体能
-            return ['avgBucket', 'posSpread', 'rotateCost', 'staminaPair', 'staminaDiff', 'catSpread'];
+            // 只在"位置差已经卡死"的批次里用：轮换安排不降级，再压位置能力均值和全局人均
+            return ['rotateCost', 'classAvgSpread', 'avgBucket', 'posSpread', 'classStaminaSpread', 'staminaPair', 'staminaDiff', 'catSpread'];
         }
-        return ['posSpread', 'rotateCost', 'avgBucket', 'staminaPair', 'staminaDiff', 'catSpread'];
+        return ['posSpread', 'rotateCost', 'classAvgSpread', 'classStaminaSpread', 'avgBucket', 'staminaPair', 'staminaDiff', 'catSpread'];
     }
 
     // 字典序比较：负数表示 x 更优
@@ -460,6 +527,7 @@
         return current;
     }
 
+    // 细分位置人数（C/PF/SF/SG/PG），只用于展示
     function countPositions(team) {
         var result = {};
         POSITIONS.forEach(function (pos) {
@@ -472,45 +540,99 @@
         return result;
     }
 
-    function staminaByPosition(team) {
+    // 位置大类人数（中锋 / 锋线 / 后卫），分组就是按这个算的
+    function countClasses(team) {
         var result = {};
-        POSITIONS.forEach(function (pos) {
-            result[pos] = 0;
+        POSITION_CLASSES.forEach(function (name) {
+            result[name] = 0;
         });
         result[UNKNOWN] = 0;
         team.forEach(function (entry) {
-            result[posName(entry.pi)] += entry.stamina;
+            result[className(entry.ci)]++;
         });
         return result;
     }
 
-    // 该位置“能顶住的体能”：一个人就是他自己，多人合计但最多算到 100（够打满就行）
-    function coverByPosition(team) {
-        var sums = staminaByPosition(team);
+    function staminaByClass(team) {
         var result = {};
-        Object.keys(sums).forEach(function (pos) {
-            result[pos] = Math.min(STAMINA_FULL, sums[pos]);
+        POSITION_CLASSES.forEach(function (name) {
+            result[name] = 0;
+        });
+        result[UNKNOWN] = 0;
+        team.forEach(function (entry) {
+            result[className(entry.ci)] += entry.stamina;
         });
         return result;
     }
 
-    function heightByPosition(team) {
+    // 该大类“能顶住的体能”：一个人就是他自己，多人合计但最多算到 100（够打满就行）
+    function coverByClass(team) {
+        var sums = staminaByClass(team);
+        var result = {};
+        Object.keys(sums).forEach(function (name) {
+            result[name] = Math.min(STAMINA_FULL, sums[name]);
+        });
+        return result;
+    }
+
+    // 每个位置大类的「人均能力」和「人均体能」，用来在结果里展示，也是第二、三优先级的口径
+    function classAbilityAvg(team) {
         var sums = {};
         var counts = {};
-        POSITIONS.forEach(function (pos) {
-            sums[pos] = 0;
-            counts[pos] = 0;
+        POSITION_CLASSES.forEach(function (name) {
+            sums[name] = 0;
+            counts[name] = 0;
         });
         team.forEach(function (entry) {
-            var pos = posName(entry.pi);
-            if (entry.height > 0) {
-                sums[pos] += entry.height;
-                counts[pos]++;
+            var name = className(entry.ci);
+            if (sums[name] === undefined) return;
+            sums[name] += entry.total;
+            counts[name]++;
+        });
+        var result = {};
+        Object.keys(sums).forEach(function (name) {
+            result[name] = counts[name] ? sums[name] / counts[name] : null;
+        });
+        return result;
+    }
+
+    function classStaminaAvg(team) {
+        var sums = {};
+        var counts = {};
+        POSITION_CLASSES.forEach(function (name) {
+            sums[name] = 0;
+            counts[name] = 0;
+        });
+        team.forEach(function (entry) {
+            var name = className(entry.ci);
+            if (sums[name] === undefined) return;
+            sums[name] += entry.stamina;
+            counts[name]++;
+        });
+        var result = {};
+        Object.keys(sums).forEach(function (name) {
+            result[name] = counts[name] ? sums[name] / counts[name] : null;
+        });
+        return result;
+    }
+
+    function heightByClass(team) {
+        var sums = {};
+        var counts = {};
+        POSITION_CLASSES.forEach(function (name) {
+            sums[name] = 0;
+            counts[name] = 0;
+        });
+        team.forEach(function (entry) {
+            var name = className(entry.ci);
+            if (entry.height > 0 && sums[name] !== undefined) {
+                sums[name] += entry.height;
+                counts[name]++;
             }
         });
         var result = {};
-        Object.keys(sums).forEach(function (pos) {
-            result[pos] = counts[pos] ? sums[pos] / counts[pos] : 0;
+        Object.keys(sums).forEach(function (name) {
+            result[name] = counts[name] ? sums[name] / counts[name] : 0;
         });
         return result;
     }
@@ -574,9 +696,12 @@
                 avgHeight: stat.heightCount ? Math.round(stat.heightSum / stat.heightCount) : null,
                 heightCount: stat.heightCount,
                 counts: countPositions(item.team),
-                posStamina: staminaByPosition(item.team),
-                posCover: coverByPosition(item.team),
-                posHeight: heightByPosition(item.team),
+                classes: countClasses(item.team),
+                classStamina: staminaByClass(item.team),
+                classCover: coverByClass(item.team),
+                classHeight: heightByClass(item.team),
+                classAbility: classAbilityAvg(item.team),
+                classStaminaAvg: classStaminaAvg(item.team),
                 avgCats: averageByCategory(item.team)
             };
         });
@@ -596,6 +721,8 @@
                 avgA: m.avgTotals,
                 posDiff: m.posSpread,
                 posMin: posMin,
+                classAvgDiff: m.classAvgSpread,
+                classStaminaDiff: m.classStaminaSpread,
                 staminaCoverDiff: m.staminaCover,
                 staminaPairDiff: m.staminaPair,
                 rotateCost: m.rotateCost,
@@ -648,11 +775,11 @@
     function compareMeta(x, y, mode) {
         var keys;
         if (x.teamCount > 2) {
-            keys = ['posDiff', 'avgBucket', 'heightSpread', 'avgDiff', 'catSpread'];
+            keys = ['posDiff', 'classAvgDiff', 'heightSpread', 'avgDiff', 'catSpread'];
         } else if (mode === 'ability') {
-            keys = ['avgBucket', 'posDiff', 'rotateCost', 'staminaPairDiff', 'staminaDiff', 'catSpread'];
+            keys = ['rotateCost', 'classAvgDiff', 'avgBucket', 'posDiff', 'classStaminaDiff', 'staminaPairDiff', 'staminaDiff', 'catSpread'];
         } else {
-            keys = ['posDiff', 'rotateCost', 'avgBucket', 'staminaPairDiff', 'staminaDiff', 'catSpread'];
+            keys = ['posDiff', 'rotateCost', 'classAvgDiff', 'classStaminaDiff', 'avgBucket', 'staminaPairDiff', 'staminaDiff', 'catSpread'];
         }
         for (var i = 0; i < keys.length; i++) {
             var d = (x[keys[i]] || 0) - (y[keys[i]] || 0);
@@ -661,14 +788,14 @@
         return 0;
     }
 
-    // 这套人本来就躲不掉的位置人数极差（每个除不尽的位至少差 1）
+    // 这套人本来就躲不掉的位置大类人数极差（每个除不尽的大类至少差 1）
     function minPosDiffOf(players, teamCount) {
         var tc = Math.max(2, Math.min(4, Math.round(num(teamCount) || 2)));
         var counts = [];
         var i;
         for (i = 0; i < POS_TOTAL; i++) counts.push(0);
         (players || []).forEach(function (player) {
-            counts[posIndexOf(player)]++;
+            counts[classIndexOf(player)]++;
         });
 
         var sum = 0;
@@ -717,6 +844,8 @@
     return {
         CATEGORIES: CATEGORIES,
         POSITIONS: POSITIONS,
+        POSITION_CLASSES: POSITION_CLASSES,
+        CLASS_OF: CLASS_OF,
         LOW_STAMINA: LOW_STAMINA,
         STAMINA_FULL: STAMINA_FULL,
         ABILITY_BUCKET: ABILITY_BUCKET,
@@ -726,6 +855,8 @@
         totalOf: totalOf,
         staminaOf: staminaOf,
         heightOf: heightOf,
+        classIndexOf: classIndexOf,
+        className: className,
         minPosDiffOf: minPosDiffOf,
         split: split,
         splitMany: splitMany

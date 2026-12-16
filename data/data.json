@@ -346,7 +346,7 @@
     "defense": 90,
     "stamina": 90,
     "awareness": 80,
-    "toughness": 80,
+    "toughness": 85,
     "consistency": 75
   },
   {
@@ -421,8 +421,8 @@
   },
   {
     "name": "小迪迪",
-    "height": null,
-    "weight": null,
+    "height": 180,
+    "weight": 70,
     "position": "SG",
     "number": 35,
     "photo": "jiangyudi.png",
@@ -524,8 +524,8 @@
     "position": "PG",
     "number": null,
     "photo": "lianzhang.jpg",
-    "offense": 90,
-    "defense": 85,
+    "offense": 85,
+    "defense": 80,
     "stamina": 90,
     "awareness": 80,
     "toughness": 80,
@@ -558,6 +558,20 @@
     "awareness": 60,
     "toughness": 65,
     "consistency": 80
+  },
+  {
+    "name": "雷+1",
+    "height": 180,
+    "weight": 90,
+    "position": "PF",
+    "number": null,
+    "photo": "liubo.jpg",
+    "offense": 80,
+    "defense": 75,
+    "stamina": 70,
+    "awareness": 70,
+    "toughness": 80,
+    "consistency": 75
   },
   {
     "name": "老雷",

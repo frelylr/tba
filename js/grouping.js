@@ -1,14 +1,17 @@
 /**
  * 分组功能交互层
  * 流程：点「分组」进入选人模式 → 点球员卡选中 → 选全场(2队)/半场(3队) → 开始分组 → 展示均衡分队
+ * 位置按大类算：中锋 C / 锋线 SF·PF / 后卫 SG·PG（细分位置只在球员身上展示）
  * 全场：位置 > 能力 > 体能（体能看"对应位置能不能顶满"，体能差的靠轮换）
  * 半场：位置 > 能力 > 身高（三队，不轮换，体能不计）
  */
 (function () {
     'use strict';
 
-    var POSITION_ORDER = ['C', 'PF', 'SF', 'SG', 'PG'];
-    var POSITION_LABELS = { PG: '控卫', SG: '分卫', SF: '小前', PF: '大前', C: '中锋' };
+    // 位置大类：分组和结果面板都按这三类统计
+    var CLASS_ORDER = ['C', 'F', 'G'];
+    var CLASS_LABELS = { C: '中锋', F: '锋线', G: '后卫', UNK: '未知' };
+    var CLASS_TIPS = { C: '中锋', F: '锋线（小前 SF + 大前 PF）', G: '后卫（分卫 SG + 控卫 PG）', UNK: '未填位置' };
     var CATEGORY_LABELS = ['进攻', '防守', '体能', '意识', '韧性', '稳定性'];
     var TEAM_COLORS = { a: '#ff6b35', b: '#4361ee', c: '#16a34a' };
     var TEAM_TINTS = { a: 'rgba(255, 107, 53, 0.18)', b: 'rgba(67, 97, 238, 0.18)', c: 'rgba(22, 163, 74, 0.18)' };
@@ -204,8 +207,8 @@
         if (hint) {
             if (n === 0) {
                 hint.textContent = teams === 3
-                    ? '点球员卡选人，半场三队，按位置、能力均值、身高分配'
-                    : '点球员卡选人，全场两队，按位置、能力均值、体能分配';
+                    ? '点球员卡选人，半场三队，按中锋/锋线/后卫、能力均值、身高分配'
+                    : '点球员卡选人，全场两队，按中锋/锋线/后卫、能力均值、体能分配';
             } else {
                 var rest = n % teams;
                 if (rest === 0) {
@@ -255,10 +258,10 @@
     }
 
     function qualityOf(meta) {
-        // 半场：均高差为主、人均能力差次之；全场：体能断档差为主、对位差次之
+        // 全场：轮换安排 > 位置能力均值 > 位置体能均值；半场：位置能力均值 > 均高
         return meta.teamCount > 2
-            ? meta.heightSpread * 100 + meta.avgDiff
-            : meta.staminaCoverDiff * 1000 + meta.staminaPairDiff;
+            ? meta.classAvgDiff * 10 + meta.heightSpread
+            : meta.rotateCost * 1000 + meta.classAvgDiff * 10 + meta.classStaminaDiff;
     }
 
     // 从候选里挑一套没出现过的，优先级不降太狠的前提下保留一点随机性
@@ -285,8 +288,8 @@
     }
 
     /**
-     * 换个分法：位置差不动（位置是硬约束），轮换安排不降级，能力差也别超过最优解太多，
-     * 在这样的组合里换一套；实在没有就退一档（能力差多 10 分以内）。
+     * 换个分法：位置人数不动（位置是硬约束），轮换安排不降级，各位置能力均值别超过最优解太多，
+     * 在这样的组合里换一套；实在没有就退一档（位置能力均值多 5 分以内）。
      */
     function reshuffle(players) {
         var many = window.TbaBalance.splitMany(players, {
@@ -294,33 +297,33 @@
             attempts: state.teamCount === 3 ? 20 : 14
         });
         var best = many[0].meta;
+        var half = state.teamCount > 2;
         var sameTier = [];
         var nextTier = [];
 
         many.forEach(function (result) {
             var meta = result.meta;
             if (meta.posDiff !== best.posDiff) return;
-            if (meta.avgBucket === best.avgBucket) {
+            if (!half && meta.rotateCost > best.rotateCost) return;
+            if (meta.classAvgDiff <= best.classAvgDiff + 0.05) {
                 sameTier.push(result);
-            } else if (meta.avgBucket === best.avgBucket + 1) {
+            } else if (meta.classAvgDiff <= best.classAvgDiff + 5) {
                 nextTier.push(result);
             }
         });
 
-        if (state.teamCount > 2) {
+        if (half) {
             return pickCandidate(sameTier, function (meta) {
-                return meta.heightSpread <= best.heightSpread + 2 && meta.avgDiff <= best.avgDiff + 1.5;
+                return meta.heightSpread <= best.heightSpread + 2;
             }) || pickCandidate(nextTier, function (meta) {
-                return meta.heightSpread <= best.heightSpread + 5 && meta.avgDiff <= best.avgDiff + 3;
+                return meta.heightSpread <= best.heightSpread + 5;
             }) || null;
         }
 
         return pickCandidate(sameTier, function (meta) {
-            return meta.rotateCost <= best.rotateCost
-                && meta.staminaPairDiff <= best.staminaPairDiff + 30;
+            return meta.classStaminaDiff <= best.classStaminaDiff + 5;
         }) || pickCandidate(nextTier, function (meta) {
-            return meta.rotateCost <= best.rotateCost + 10
-                && meta.staminaPairDiff <= best.staminaPairDiff + 60;
+            return meta.classStaminaDiff <= best.classStaminaDiff + 15;
         }) || null;
     }
 
@@ -330,52 +333,79 @@
         var half = meta.teamCount > 2;
         var total = teams.reduce(function (sum, team) { return sum + team.size; }, 0);
         var extraPos = Math.max(0, meta.posDiff - meta.posMin);
-        var bullets = [];
+        var chips = [];
+        var noteText = '';
 
         if (half) {
-            bullets.push(meta.avgDiff < 0.05
-                ? '三队人均能力完全一致'
-                : '人均能力差 <strong>' + meta.avgDiff.toFixed(1) + '</strong> 分（' + (meta.avgRatio * 100).toFixed(1) + '%）');
-            bullets.push(meta.heightKnown
-                ? '均高差 <strong>' + meta.heightSpread.toFixed(1) + '</strong> cm'
-                : '身高数据不足，未参与分组');
-            bullets.push(extraPos ? '位置差 ' + meta.posDiff + '（除不尽的位置没法再分）' : '位置已摊平');
-            bullets.push('共 ' + total + ' 人');
+            chips.push(chipHTML('各位置能力均值差',
+                meta.classAvgDiff < 0.05 ? '完全一致' : meta.classAvgDiff.toFixed(1) + ' 分',
+                meta.classAvgDiff >= 10));
+            chips.push(chipHTML('均高差',
+                meta.heightKnown ? meta.heightSpread.toFixed(1) + ' cm' : '数据不足',
+                meta.heightKnown && meta.heightSpread >= 2));
+            chips.push(chipHTML('位置人数', extraPos ? '差 ' + meta.posDiff : '已摊平', extraPos >= 2));
+            chips.push(chipHTML('人数', total + ' 人'));
         } else {
-            bullets.push(meta.avgDiff < 0.05
-                ? '两队人均能力完全一致，堪称完美划分'
-                : '人均能力差 <strong>' + meta.avgDiff.toFixed(1) + '</strong> 分（' + (meta.avgRatio * 100).toFixed(1) + '%）');
-            bullets.push('位置体能差 <strong>' + Math.round(meta.staminaCoverDiff) + '</strong> 分');
-            bullets.push(extraPos ? '位置差 ' + meta.posDiff + '（除不尽的位置没法再分）' : '位置已摊平');
-            bullets.push('共 ' + total + ' 人' + sizeNote(teams));
+            // 1v2 的位置（单人顶）是轮换优先、故意让位能力的，单独说明，不混进"各位置均值差"
+            var forced = [];
+            var evenAvg = 0;
+            var evenStamina = 0;
+            CLASS_ORDER.forEach(function (name) {
+                var ca = teams[0].classes[name] || 0;
+                var cb = teams[1].classes[name] || 0;
+                var aa = teams[0].classAbility ? teams[0].classAbility[name] : null;
+                var ab = teams[1].classAbility ? teams[1].classAbility[name] : null;
+                var sa = teams[0].classStaminaAvg ? teams[0].classStaminaAvg[name] : null;
+                var sb = teams[1].classStaminaAvg ? teams[1].classStaminaAvg[name] : null;
+                if (aa === null || ab === null) return;
+                if (ca && cb && Math.min(ca, cb) === 1 && ca !== cb) {
+                    forced.push(CLASS_LABELS[name] + ' ' + ca + 'v' + cb + ' 单人留体能最好的那个（打满全场，另一队轮换）');
+                    return;
+                }
+                evenAvg += Math.abs(aa - ab);
+                if (sa !== null && sb !== null) evenStamina += Math.abs(sa - sb);
+            });
+
+            chips.push(chipHTML('各位置能力均值差',
+                evenAvg < 0.05 ? '完全一致' : evenAvg.toFixed(1) + ' 分', evenAvg >= 10));
+            chips.push(chipHTML('各位置体能均值差', evenStamina.toFixed(1) + ' 分', evenStamina >= 10));
+            chips.push(chipHTML('位置人数', extraPos ? '差 ' + meta.posDiff : '已摊平', extraPos >= 2));
+            chips.push(chipHTML('人数', total + ' 人'));
+            if (teams[0].size !== teams[1].size) {
+                chips.push(chipHTML('多一人', sizeNote(teams)));
+            }
+            noteText = forced.join(' / ');
         }
+
+        var compareHTML = comparePanelHTML(meta, half);
+        var cardsHTML = teams.map(function (team, index) {
+            return teamCardHTML(result.teams[index], team, meta);
+        });
 
         el.result.innerHTML = ''
             + '<div class="group-result-inner">'
             + '  <div class="group-result-head">'
             + '    <div class="group-result-title">'
             + '      <h2>分组结果<span class="mode-tag">' + modeLabel(meta.teamCount) + '</span></h2>'
-            + '      <p class="group-result-sub">' + bullets.join(' · ') + '</p>'
+            + '      <div class="result-chips">' + chips.join('') + '</div>'
+            + (noteText ? '      <p class="group-result-note">' + noteText + '</p>' : '')
             + '    </div>'
             + '    <div class="group-result-actions">'
             + '      <div class="mode-switch" role="group" aria-label="切换赛制">'
             + '        <button type="button" class="mode-chip" data-teams="2">全场 · 2 队</button>'
             + '        <button type="button" class="mode-chip" data-teams="3">半场 · 3 队</button>'
             + '      </div>'
-            + '      <button class="btn btn-ghost" data-action="reshuffle">换个分法</button>'
+            + '      <button class="btn btn-ghost" data-action="reshuffle">重新分配</button>'
             + '      <button class="btn btn-ghost" data-action="reselect">重新选人</button>'
             + '      <button class="btn btn-ghost" data-action="close">收起</button>'
             + '    </div>'
             + '  </div>'
             + '  <div class="team-grid' + (half ? ' is-triple' : '') + '">'
-            + teams.map(function (team, index) {
-                return teamCardHTML(result.teams[index], team, meta);
-            }).join('')
+            + cardsHTML.join('')
             + '  </div>'
-            + (half ? heightTableHTML(meta) : staminaTableHTML(meta))
-            + '  <div class="team-compare">'
-            + '    <h3>' + (half ? '三队能力均值对比' : '两队能力均值对比') + '</h3>'
-            + '    <div class="team-compare-chart"><canvas id="teamCompareChart"></canvas></div>'
+            + '  <div class="compare-zone">'
+            + compareHTML
+            + classTableHTML(meta, half)
             + '  </div>'
             + '</div>';
 
@@ -390,143 +420,177 @@
     function sizeNote(teams) {
         if (teams.length !== 2 || teams[0].size === teams[1].size) return '';
         var bigger = teams[0].size > teams[1].size ? teams[0] : teams[1];
-        return '，' + bigger.letter + ' 队多 ' + Math.abs(teams[0].size - teams[1].size) + ' 人';
+        return bigger.letter + ' 队多 ' + Math.abs(teams[0].size - teams[1].size) + ' 人';
     }
 
-    /* ---------- 全场：对应位置体能对比 ---------- */
-
-    function coverCellHTML(count, sum, full) {
-        if (!count) return '<td class="is-none">0 人</td>';
-        var cover = Math.min(full, sum);
-        var thin = count === 1 && cover < full;
-        var title = count === 1
-            ? '该位置只有 1 人，只能靠他自己打满' + (thin ? '，体能 ' + cover + ' 分会顶不住' : '')
-            : count + ' 人体能合计 ' + sum + '，够轮换';
-        return '<td' + (thin ? ' class="is-thin"' : '') + ' title="' + title + '">'
-            + count + ' 人 · ' + cover + (sum > full ? '+' : '')
-            + '</td>';
+    function chipHTML(label, value, wide) {
+        return '<span class="result-chip' + (wide ? ' is-wide' : '') + '">'
+            + '<span class="chip-label">' + label + '</span>'
+            + '<strong>' + value + '</strong>'
+            + '</span>';
     }
 
-    function staminaTableHTML(meta) {
-        var full = meta.staminaFull || 100;
-        var teamA = meta.teams[0];
-        var teamB = meta.teams[1];
+    /* ---------- 能力均值对比卡：雷达 + 每队均值 ---------- */
 
-        var rows = POSITION_ORDER.map(function (pos) {
-            var countA = teamA.counts[pos] || 0;
-            var countB = teamB.counts[pos] || 0;
-            var coverA = teamA.posCover[pos] || 0;
-            var coverB = teamB.posCover[pos] || 0;
-            var comparable = countA > 0 && countB > 0;
-            var gap = Math.abs(coverA - coverB);
-            var uneven = comparable && countA !== countB;
-            var gapHTML = comparable
-                ? '<td class="stamina-gap' + (gap >= 20 ? ' is-wide' : '') + '">' + gap + '</td>'
-                : '<td class="stamina-gap is-na">—</td>';
-            var tag = uneven
-                ? '<span class="stamina-tag" title="两队人数不平，人少那队只能靠一个人顶">'
-                    + Math.min(countA, countB) + 'v' + Math.max(countA, countB) + '</span>'
-                : '';
-
+    function comparePanelHTML(meta, half) {
+        var rows = meta.teams.map(function (team) {
+            var stats = '平均 <strong>' + Math.round(team.average) + '</strong>';
+            stats += half
+                ? ' · 均高 <strong>' + (team.heightCount ? Math.round(team.avgHeight) + 'cm' : '—') + '</strong>'
+                : ' · 体能 <strong>' + Math.round(team.avgStamina) + '</strong>';
             return ''
-                + '<tr' + (countA + countB === 0 ? ' class="is-empty"' : '') + '>'
-                + '  <td><span class="pos-badge pos-' + pos.toLowerCase() + '">' + pos + '</span>' + tag + '</td>'
-                + coverCellHTML(countA, teamA.posStamina[pos] || 0, full)
-                + coverCellHTML(countB, teamB.posStamina[pos] || 0, full)
-                + gapHTML
-                + '</tr>';
+                + '<div class="compare-team team-' + team.key + '">'
+                + '  <span class="compare-dot"></span>'
+                + '  <span class="compare-name">' + team.letter + '队</span>'
+                + '  <span class="compare-stats">' + stats + '</span>'
+                + '</div>';
         }).join('');
 
         return ''
-            + '<div class="stamina-panel">'
-            + '  <div class="stamina-panel-head">'
-            + '    <h3>对应位置体能对比</h3>'
-            + '    <p>一个人能打满全场记 ' + full + ' 分；只有 1 人的位置按他自己的体能算，2 人以上合计够 '
-            + full + ' 就能轮换（显示 ' + full + '+）</p>'
-            + '  </div>'
-            + '  <table class="stamina-table">'
-            + '    <thead><tr><th>位置</th><th>' + teamA.letter + ' 队</th><th>' + teamB.letter + ' 队</th><th>差</th></tr></thead>'
-            + '    <tbody>' + rows
-            + '      <tr class="is-sum">'
-            + '        <td>合计</td>'
-            + '        <td>' + teamA.size + ' 人 / 体能 ' + teamA.stamina + '</td>'
-            + '        <td>' + teamB.size + ' 人 / 体能 ' + teamB.stamina + '</td>'
-            + '        <td class="stamina-gap' + (meta.staminaCoverDiff >= 20 ? ' is-wide' : '') + '">'
-            + Math.round(meta.staminaCoverDiff) + '</td>'
-            + '      </tr>'
-            + '    </tbody>'
-            + '  </table>'
-            + '  <p class="stamina-note">差只算两队都有人打的位置（一方 0 人属于位置问题，已算在位置差里）。'
-            + '标 1v2 这类的是人数不平的位置：分法会把体能最好的那个人留给"只有一个人顶"的那队（他能打满），'
-            + '体能差的两个分到人多那队轮换着上。体能 ' + meta.lowThreshold + ' 分以下的球员整行标出「轮换」。</p>'
+            + '<div class="team-compare is-card">'
+            + '  <h3>' + (half ? '三队六维均值' : '两队六维均值') + '</h3>'
+            + '  <div class="team-compare-chart"><canvas id="teamCompareChart"></canvas></div>'
+            + '  <div class="compare-teams">' + rows + '</div>'
             + '</div>';
     }
 
-    /* ---------- 半场：位置人数 + 平均身高对比 ---------- */
+    /* ---------- 位置大类：人数 / 能力均值 / 体能（或身高）对比 ---------- */
 
-    function heightTableHTML(meta) {
+    function classTableHTML(meta, half) {
         var teams = meta.teams;
-        var head = '<tr><th>位置</th>'
+        var metrics = half
+            ? [
+                { key: 'count', label: '人数' },
+                { key: 'ability', label: '能力均值' },
+                { key: 'height', label: '均高' }
+            ]
+            : [
+                { key: 'count', label: '人数' },
+                { key: 'ability', label: '能力均值' },
+                { key: 'stamina', label: '体能均值' }
+            ];
+
+        function valueOf(team, name, key) {
+            if (name === '__total__') {
+                if (key === 'count') return team.size;
+                if (key === 'ability') return team.average;
+                if (key === 'stamina') return team.avgStamina;
+                if (key === 'height') return team.heightCount ? team.avgHeight : null;
+                return null;
+            }
+            if (key === 'count') return team.classes[name] || 0;
+            if (key === 'ability') return team.classAbility ? team.classAbility[name] : null;
+            if (key === 'stamina') return team.classStaminaAvg ? team.classStaminaAvg[name] : null;
+            if (key === 'height') return team.classHeight ? team.classHeight[name] : null;
+            return null;
+        }
+
+        function fmt(key, value) {
+            if (value === null || value === undefined) return null;
+            if (key === 'count') return value + ' 人';
+            if (key === 'height') return Math.round(value) + ' cm';
+            return String(Math.round(value));
+        }
+
+        function diffOf(key, values, counts) {
+            var arr = [];
+            for (var i = 0; i < values.length; i++) {
+                if (key === 'count') {
+                    arr.push(values[i] || 0);
+                } else if (counts[i] > 0 && values[i] !== null && values[i] !== undefined) {
+                    arr.push(values[i]);
+                }
+            }
+            if (arr.length < 2) return null;
+            return Math.max.apply(null, arr) - Math.min.apply(null, arr);
+        }
+
+        function wideCls(key, diff) {
+            var limit = key === 'count' ? 2 : (key === 'height' ? 2 : 10);
+            return diff >= limit ? ' is-wide' : '';
+        }
+
+        function rowsFor(name, badgeHTML, counts, tag) {
+            var total = name === '__total__';
+            // 人数不平（有人数=1）的位置属于"靠轮换"的位置，整行都不比均值，避免反推出个人数值
+            var present = counts.filter(function (c) { return c > 0; });
+            var rotationClass = !total && present.length > 1
+                && Math.min.apply(null, present) === 1
+                && Math.max.apply(null, present) > Math.min.apply(null, present);
+            var html = '';
+            metrics.forEach(function (metric, mi) {
+                // 只有能力值不能露：某个位置只有 1 个人时，"均值"就是那个人的能力值 → 显示「—」
+                // （体能值本来就写在名单右侧，这里照常比较）
+                var hidden = function (i) {
+                    if (total) return false;
+                    if (metric.key !== 'ability') return false;
+                    return rotationClass || counts[i] < 2;
+                };
+                var values = teams.map(function (team) { return valueOf(team, name, metric.key); });
+                var cells = values.map(function (value, i) {
+                    if (!counts[i]) return '<td class="is-none">—</td>';
+                    if (hidden(i)) return '<td class="is-none" title="该位置只有 1 人，单项数值不展示">—</td>';
+                    var text = fmt(metric.key, value);
+                    return '<td>' + (text === null ? '—' : text) + '</td>';
+                }).join('');
+                var visibleCounts = counts.map(function (c, i) { return hidden(i) ? 0 : c; });
+                var diff = diffOf(metric.key, values, visibleCounts);
+                var diffHTML = diff === null
+                    ? '<td class="stamina-gap is-na">—</td>'
+                    : '<td class="stamina-gap' + wideCls(metric.key, diff) + '">' + Math.round(diff) + '</td>';
+
+                html += '<tr class="metric-row">'
+                    + (mi === 0 ? '<td class="class-cell" rowspan="' + metrics.length + '">' + badgeHTML + tag + '</td>' : '')
+                    + '<td class="metric-label">' + metric.label + '</td>'
+                    + cells + diffHTML
+                    + '</tr>';
+            });
+            return html;
+        }
+
+        var body = '';
+        CLASS_ORDER.forEach(function (name) {
+            var counts = teams.map(function (team) { return team.classes[name] || 0; });
+            var present = counts.filter(function (c) { return c > 0; });
+            var total = counts.reduce(function (sum, c) { return sum + c; }, 0);
+            if (!total) return;
+
+            var badgeHTML = '<span class="pos-badge pos-' + name.toLowerCase() + '" title="' + CLASS_TIPS[name] + '">'
+                + CLASS_LABELS[name] + '</span>';
+            var tag = (present.length > 1 && Math.min.apply(null, present) !== Math.max.apply(null, present))
+                ? '<span class="stamina-tag" title="各队该位置人数不平，人少那队只能靠一个人顶">'
+                    + Math.min.apply(null, present) + 'v' + Math.max.apply(null, present) + '</span>'
+                : '';
+            body += rowsFor(name, badgeHTML, counts, tag);
+        });
+
+        // 合计：整队口径，方便和「位置均值」对照
+        body += rowsFor('__total__', '<span class="class-total">全队</span>',
+            teams.map(function () { return 1; }), '');
+
+        var head = '<tr><th>位置</th><th>指标</th>'
             + teams.map(function (team) { return '<th>' + team.letter + ' 队</th>'; }).join('')
             + '<th>差</th></tr>';
 
-        var rows = POSITION_ORDER.map(function (pos) {
-            var counts = teams.map(function (team) { return team.counts[pos] || 0; });
-            var total = counts.reduce(function (sum, count) { return sum + count; }, 0);
-            var diff = total ? Math.max.apply(null, counts) - Math.min.apply(null, counts) : 0;
-
-            var cells = teams.map(function (team, index) {
-                var count = counts[index];
-                if (!count) return '<td class="is-none">—</td>';
-                var height = (team.posHeight && team.posHeight[pos]) || null;
-                var title = team.letter + ' 队 ' + POSITION_LABELS[pos] + ' ' + count + ' 人'
-                    + (height ? '，均高 ' + height.toFixed(1) + 'cm' : '，无身高数据');
-                return '<td title="' + title + '">' + count + ' 人'
-                    + (height ? ' · ' + Math.round(height) : '') + '</td>';
-            }).join('');
-
-            return ''
-                + '<tr' + (total ? '' : ' class="is-empty"') + '>'
-                + '  <td><span class="pos-badge pos-' + pos.toLowerCase() + '">' + pos + '</span></td>'
-                + cells
-                + '<td class="stamina-gap' + (diff >= 2 ? ' is-wide' : '') + '">'
-                + (total ? diff : '—') + '</td>'
-                + '</tr>';
-        }).join('');
-
-        var sizes = teams.map(function (team) { return team.size; });
-        var sizeCells = sizes.map(function (size) { return '<td>' + size + ' 人</td>'; }).join('');
-        var sizeDiff = Math.max.apply(null, sizes) - Math.min.apply(null, sizes);
-        var heightCells = teams.map(function (team) {
-            return '<td>' + (team.heightCount ? Math.round(team.avgHeight) + ' cm' : '—') + '</td>';
-        }).join('');
-
-        var known = teams.reduce(function (sum, team) { return sum + team.heightCount; }, 0);
-        var total = sizes.reduce(function (sum, size) { return sum + size; }, 0);
-        var heightDiff = meta.heightKnown ? meta.heightSpread.toFixed(1) : '—';
+        var note = half
+            ? '优先级：位置人数 → 各位置能力均值 → 各位置均高。半场三队不轮换，体能不计入。'
+                + '「差」是该指标三队之间的极差；人数 0 或 1 是无法再分的正常情况，能力差 ≥10 分、均高差 ≥2cm 标红。'
+                + '每队各 1 人的位置（比如三队各 1 个中锋），均值由具体的人决定，怎么分都压不平，不计入标题里的总差。'
+            : '优先级：位置人数 → 轮换安排 → 各位置能力均值 → 各位置体能均值。位置按大类算：中锋 / 锋线（小前+大前）/ 后卫（分卫+控卫）。'
+                + '人数 1v2 的位置，体能最好的那个人留给「一个人顶」的那队（打满全场），'
+                + '体能差的两人去人多的那队打轮换，所以这里的能力均值会差开，是故意让位给轮换的。'
+                + '「差」是该指标两队之间的极差（能力 100 分制）；某个位置只有 1 人时，能力均值等于个人能力值，一律显示「—」。';
 
         return ''
             + '<div class="stamina-panel">'
             + '  <div class="stamina-panel-head">'
-            + '    <h3>位置人数与身高对比</h3>'
-            + '    <p>半场三队不轮换，体能不计入；先把每个位置的人数摊匀，再看该位置的平均身高</p>'
+            + '    <h3>' + (half ? '位置人数 · 能力均值 · 均高' : '位置人数 · 能力均值 · 体能均值') + '</h3>'
             + '  </div>'
-            + '  <table class="stamina-table">'
+            + '  <table class="stamina-table class-table">'
             + '    <thead>' + head + '</thead>'
-            + '    <tbody>' + rows
-            + '      <tr class="is-sum">'
-            + '        <td>人数</td>' + sizeCells
-            + '        <td class="stamina-gap">' + sizeDiff + '</td>'
-            + '      </tr>'
-            + '      <tr class="is-sum">'
-            + '        <td>均高</td>' + heightCells
-            + '        <td class="stamina-gap">' + heightDiff + '</td>'
-            + '      </tr>'
-            + '    </tbody>'
+            + '    <tbody>' + body + '</tbody>'
             + '  </table>'
-            + '  <p class="stamina-note">「差」是该位置三队的人数极差，0 或 1 是无法再分的正常情况，≥2 会标红；'
-            + '单元格里的数字是这个位置的平均身高（cm）。目前只有 ' + known + '/' + total
-            + ' 人有身高数据，均高按已知的人算，没有数据的显示「—」。</p>'
+            + '  <p class="stamina-note">' + note + '</p>'
             + '</div>';
     }
 
@@ -534,40 +598,54 @@
 
     function teamCardHTML(team, teamMeta, meta) {
         var half = meta.teamCount > 2;
-        var lowThreshold = meta.lowThreshold;
+        var lowThreshold = meta.lowThreshold || window.TbaBalance.LOW_STAMINA || 60;
         var avg = team.length ? Math.round(teamMeta.total / team.length) : 0;
+        // 本队哪些位置大类的对位是「1 人顶 2 人以上」→ 人多那队该位置的人要轮换
+        var rival = null;
+        meta.teams.forEach(function (other) {
+            if (other.key !== teamMeta.key) rival = other;
+        });
 
+        // 展示位置、头像、姓名、体能（半场换身高）和轮换提示；个人能力值不露出来，避免球员之间互相比较
         var playersHTML = team.map(function (player) {
-            var totalOfPlayer = window.TbaBalance.totalOf(player);
             var staminaOfPlayer = window.TbaBalance.staminaOf(player);
             var heightOfPlayer = window.TbaBalance.heightOf(player);
-            var low = !half && staminaOfPlayer <= lowThreshold;
+            var cls = window.TbaBalance.className(player);
+            var myCount = teamMeta.classes ? (teamMeta.classes[cls] || 0) : 0;
+            var rivalCount = rival && rival.classes ? (rival.classes[cls] || 0) : 0;
+            var coveredByOne = !half && rivalCount === 1 && myCount >= 2;
+            var low = !half && (coveredByOne || staminaOfPlayer <= lowThreshold);
 
             var statHTML = half
                 ? '<span class="team-player-stamina" title="身高">' + (heightOfPlayer ? '高 ' + heightOfPlayer : '高 —') + '</span>'
                 : '<span class="team-player-stamina" title="体能">体 ' + staminaOfPlayer + '</span>';
+            var chipHTML = low
+                ? '<span class="rotate-chip" title="'
+                    + (coveredByOne ? '对方这个位置只有 1 人，本队这几位轮换着上' : '体能偏低，建议安排轮换')
+                    + '">轮换</span>'
+                : '';
 
             return ''
                 + '<li class="team-player' + (low ? ' is-low-stamina' : '') + '">'
                 + '  <span class="pos-badge pos-' + String(player.position || '').toLowerCase() + '">' + (player.position || '—') + '</span>'
                 + '  <img class="team-avatar" src="photo/' + player.photo + '" alt="' + player.name + '" onerror="this.style.visibility=\'hidden\'">'
                 + '  <span class="team-player-name">' + player.name + '</span>'
-                + (low ? '<span class="rotate-chip" title="体能偏低，建议安排轮换">轮换</span>' : '')
+                + chipHTML
                 + statHTML
-                + '  <span class="team-player-total">' + totalOfPlayer + '</span>'
                 + '</li>';
         }).join('');
 
-        var posHTML = POSITION_ORDER.map(function (pos) {
-            var count = teamMeta.counts[pos] || 0;
-            return '<span class="pos-pill' + (count === 0 ? ' empty' : '') + '" title="' + POSITION_LABELS[pos] + '">'
-                + pos + '×' + count + '</span>';
+        var posHTML = CLASS_ORDER.map(function (name) {
+            var count = teamMeta.classes[name] || 0;
+            return '<span class="pos-pill' + (count === 0 ? ' empty' : '') + '" title="' + CLASS_TIPS[name] + '">'
+                + CLASS_LABELS[name] + '×' + count + '</span>';
         }).join('');
 
-        var metaLine = half
-            ? team.length + ' 人 · 平均 ' + avg + ' · 均高 ' + (teamMeta.heightCount ? Math.round(teamMeta.avgHeight) + 'cm' : '—')
-                + ' · 总能力 ' + teamMeta.total
-            : team.length + ' 人 · 平均 ' + avg + ' · 体能 ' + teamMeta.stamina + ' · 总能力 ' + teamMeta.total;
+        var kvs = '<span class="team-kv">人数 <b>' + team.length + '</b></span>'
+            + '<span class="team-kv">平均 <b>' + avg + '</b></span>'
+            + (half
+                ? '<span class="team-kv">均高 <b>' + (teamMeta.heightCount ? Math.round(teamMeta.avgHeight) : '—') + '</b></span>'
+                : '<span class="team-kv">体能 <b>' + Math.round(teamMeta.avgStamina) + '</b></span>');
 
         return ''
             + '<div class="team-card team-' + teamMeta.key + '">'
@@ -575,7 +653,7 @@
             + '    <span class="team-flag">' + teamMeta.letter + '</span>'
             + '    <div class="team-meta">'
             + '      <strong>' + teamMeta.letter + '队</strong>'
-            + '      <span>' + metaLine + '</span>'
+            + '      <div class="team-kvs">' + kvs + '</div>'
             + '    </div>'
             + '  </div>'
             + '  <ul class="team-players">' + playersHTML + '</ul>'
@@ -588,6 +666,10 @@
     function renderCompareChart(meta) {
         var canvas = document.getElementById('teamCompareChart');
         if (!canvas || typeof Chart === 'undefined') return;
+
+        // 对比卡里的窄版：字号内边距收一点，图例改由卡片下方的队伍行承担
+        var card = canvas.closest ? canvas.closest('.team-compare.is-card') : null;
+        var compact = !!card;
 
         destroyChart();
         state.chart = new Chart(canvas.getContext('2d'), {
@@ -611,6 +693,9 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 animation: false,
+                layout: {
+                    padding: compact ? { top: 2, right: 4, bottom: 0, left: 4 } : 0
+                },
                 scales: {
                     r: {
                         angleLines: { display: true, color: 'rgba(0, 0, 0, 0.08)' },
@@ -618,15 +703,11 @@
                         suggestedMax: 100,
                         ticks: { stepSize: 20, display: false },
                         grid: { color: 'rgba(0, 0, 0, 0.08)' },
-                        pointLabels: { font: { size: 12, weight: '500' } }
+                        pointLabels: { font: { size: compact ? 11 : 12, weight: '500' } }
                     }
                 },
                 plugins: {
-                    legend: {
-                        display: true,
-                        position: 'bottom',
-                        labels: { boxWidth: 12, boxHeight: 12, usePointStyle: true }
-                    }
+                    legend: { display: !compact }
                 }
             }
         });
