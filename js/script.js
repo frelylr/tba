@@ -751,7 +751,6 @@ function openLogin(afterLogin) {
         <div class="edit-panel is-narrow" role="dialog" aria-modal="true" aria-label="登录编辑账号">
             <div class="edit-head">
                 <h3>登录编辑账号</h3>
-                <span class="edit-sub">队员共用一个账号</span>
             </div>
             <div class="login-rows">
                 <label class="login-row"><span>邮箱</span><input type="email" id="loginEmail" value="${email}" autocomplete="username"></label>
