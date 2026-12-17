@@ -458,45 +458,71 @@ body {
 	gap: 8px;
 }
 
-/* 选人模式下的卡片 */
+/* 选人模式下的卡片：没选的是灰的，选中是绿的、抬起来的，一眼能分开 */
 body.grouping-mode .player-card {
 	cursor: pointer;
+	opacity: 0.72;
+	filter: grayscale(0.35) saturate(0.8);
+	transition: transform 0.18s ease, box-shadow 0.18s ease,
+				opacity 0.18s ease, filter 0.18s ease;
 }
 
+/* 勾选标记：挪到左上角，躲开右上角的铅笔 */
 body.grouping-mode .player-card::after {
 	content: '';
 	position: absolute;
-	top: 14px;
-	right: 14px;
-	width: 26px;
-	height: 26px;
+	top: 12px;
+	left: 12px;
+	width: 28px;
+	height: 28px;
+	box-sizing: border-box;
 	border-radius: 50%;
-	border: 2px solid rgba(44, 62, 80, 0.22);
+	border: 2px solid rgba(44, 62, 80, 0.2);
 	background: #fff;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 15px;
+	font-size: 16px;
 	font-weight: 700;
+	line-height: 1;
 	color: #fff;
+	transition: transform 0.18s ease, background-color 0.18s ease,
+				border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 body.grouping-mode .player-card :is(img, canvas, h3, p) {
 	pointer-events: none;
 }
 
+/* 选人时铅笔让位，避免点卡片变成点编辑 */
+body.grouping-mode .card-edit {
+	display: none;
+}
+
 body.grouping-mode .player-card:hover {
+	opacity: 1;
+	filter: none;
+	transform: translateY(-2px);
 	box-shadow: 0 10px 26px rgba(67, 97, 238, 0.18), 0 0 0 2px rgba(67, 97, 238, 0.4);
 }
 
-body.grouping-mode .player-card.selected {
-	box-shadow: 0 0 0 3px #16a34a, 0 12px 28px rgba(22, 163, 74, 0.22);
+body.grouping-mode .player-card.selected,
+body.grouping-mode .player-card.selected:hover {
+	opacity: 1;
+	filter: none;
+	transform: translateY(-3px);
+	background: linear-gradient(145deg, #ffffff 0%, #eefaf1 100%);
+	box-shadow: 0 0 0 3px #16a34a,
+				0 0 0 8px rgba(22, 163, 74, 0.14),
+				0 16px 32px rgba(22, 163, 74, 0.26);
 }
 
 body.grouping-mode .player-card.selected::after {
 	content: '✓';
 	background: #16a34a;
-	border-color: #16a34a;
+	border-color: #fff;
+	box-shadow: 0 4px 10px rgba(22, 163, 74, 0.45);
+	transform: scale(1.08);
 }
 
 /* 分组结果 */
