@@ -89,58 +89,58 @@ body {
 .player-card[data-tier="blue"]   { --primary-color: #4361ee; --num-bg: #eef1ff; --num-line: #c2cdfb; } /* 总能力≥400 */
 .player-card[data-tier="green"]  { --primary-color: #2a9d8f; --num-bg: #eafaf7; --num-line: #b3e4dc; } /* 总能力<400 */
 
-/* 姓名 + 球衣号：号码做成独立的小号码牌，不再挤在名字后面 */
+/* 姓名 + 球衣号：名字大、号码小并落在名字右下角，下划线统一拉通到号码末尾 */
 .player-title {
-	display: flex;
-	align-items: center;
-	gap: 9px;
+	position: relative;
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
 	flex-wrap: wrap;
-	margin-bottom: 12px;
+	margin-bottom: 16px;
+	padding-bottom: 0;
+}
+
+.player-title::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	width: 100%;
+	height: 2px;
+	background: linear-gradient(
+		90deg,
+		var(--primary-color) 0%,
+		var(--primary-color) 38%,
+		color-mix(in srgb, var(--primary-color) 0%, transparent) 100%
+	);
 }
 
 .player-title h3 {
 	margin-bottom: 0;
+	line-height: 1.1;
+}
+
+.player-title h3::after {
+	display: none;
 }
 
 .jersey-num {
-	display: inline-flex;
-	align-items: baseline;
-	gap: 1px;
-	padding: 1px 9px 2px;
-	border-radius: 9px;
-	background: var(--num-bg, rgba(44, 62, 80, 0.06));
-	border: 1.5px solid var(--num-line, rgba(44, 62, 80, 0.18));
 	color: var(--primary-color);
-	font-size: 1.08rem;
-	font-weight: 800;
-	line-height: 1.35;
+	opacity: 0.85;
+	font-size: 1.2rem;
+	font-weight: 700;
+	line-height: 1;
 	font-variant-numeric: tabular-nums;
 	letter-spacing: 0.02em;
-}
-
-.jersey-num::before {
-	content: '#';
-	font-size: 0.72em;
-	opacity: 0.6;
-	margin-right: 1px;
+	transform: translateY(2px);
 }
 
 /* 球员名字特效 */
 .player-info h3 {
-	font-size: 1.6rem;
+	font-size: 1.85rem;
 	margin-bottom: 12px;
 	position: relative;
 	display: inline-block;
-}
-
-.player-info h3::after {
-	content: '';
-	position: absolute;
-	bottom: -3px;
-	left: 0;
-	width: 100%;
-	height: 2px;
-	background: linear-gradient(90deg, var(--primary-color) 50%, transparent 100%);
 }
 
 /* 数据标签美化 */

@@ -163,8 +163,7 @@ function renderPlayers(players) {
                         ${player.number != null && player.number !== ''
                             ? `<span class="jersey-num" title="球衣号码">${esc(player.number)}</span>`
                             : ''}
-                    </div>
-                    <p><strong>位置:</strong> ${player.position || '—'}</p>
+                    </div>                    <p><strong>位置:</strong> ${player.position || '—'}</p>
                     <p><strong>身高:</strong> ${player.height != null ? player.height + 'cm' : ''}</p>
                     <p><strong>体重:</strong> ${player.weight != null ? player.weight + 'kg' : ''}</p>
                 </div>
