@@ -22,11 +22,6 @@ create table if not exists public.players (
 
 comment on table public.players is 'TBA 全明星球员，页面上的铅笔/新增/删除直接改这里';
 
--- 认领关系：这一行的 owner_email 就是能改它的人（邮箱 = 登录名 + @tba.local）
-alter table public.players add column if not exists owner_email text;
-create unique index if not exists players_owner_email_key
-    on public.players (lower(owner_email)) where owner_email is not null;
-
 -- 旧库迁移：主键从 name 换成 id（姓名不再要求唯一）
 do $$
 declare
@@ -66,20 +61,8 @@ alter table public.players enable row level security;
 -- 表级授权：RLS 策略只有在角色本身有权限的前提下才生效。
 -- 没有这段，anon / authenticated 连表都摸不到，会直接报 permission denied for table players
 grant usage on schema public to anon, authenticated;
-
--- 按列授权：owner_email 只给登录用户看，匿名访客读不到（否则谁都能读到别人的登录名）
-revoke all on public.players from anon, authenticated;
-grant select (id, name, number, position, height, weight, photo,
-              offense, defense, stamina, awareness, toughness, consistency, updated_at)
-    on public.players to anon;
-grant select (id, name, number, position, height, weight, photo,
-              offense, defense, stamina, awareness, toughness, consistency, updated_at, owner_email)
-    on public.players to authenticated;
-grant insert, delete on public.players to authenticated;
--- 可改的列里故意不含 owner_email：认领关系只能由管理员在后台写，用户抢不走别人的卡
-grant update (name, number, position, height, weight, photo,
-              offense, defense, stamina, awareness, toughness, consistency, updated_at)
-    on public.players to authenticated;
+grant select on public.players to anon;
+grant select, insert, update, delete on public.players to authenticated;
 
 -- 读：所有人（页面对游客也能看）
 drop policy if exists "players readable by everyone" on public.players;
@@ -87,16 +70,12 @@ create policy "players readable by everyone"
     on public.players for select
     using (true);
 
--- 改：只能改自己那张（owner_email 等于自己账号邮箱），管理员不受限
+-- 改资料/能力值：任何登录用户（队里共用的编辑账号）
 drop policy if exists "players editable by logged in" on public.players;
-drop policy if exists "players editable by owner" on public.players;
-create policy "players editable by owner"
+create policy "players editable by logged in"
     on public.players for update
     to authenticated
-    using (lower(owner_email) = lower(auth.jwt() ->> 'email')
-           or (auth.jwt() -> 'app_metadata' ->> 'tba_role') = 'admin')
-    with check (lower(owner_email) = lower(auth.jwt() ->> 'email')
-           or (auth.jwt() -> 'app_metadata' ->> 'tba_role') = 'admin');
+    using (true) with check (true);
 
 -- 新增：只有管理员。管理员身份写在 JWT 的 app_metadata 里，前端改不了
 drop policy if exists "players insertable by logged in" on public.players;

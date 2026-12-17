@@ -10,8 +10,6 @@
 
     var SESSION_KEY = 'tba:dbSession';
     var FIELDS = 'id,name,number,position,height,weight,photo,offense,defense,stamina,awareness,toughness,consistency';
-    // owner_email（这张卡归谁）只给登录用户看：匿名访客读不到别人的登录名
-    var FIELDS_PRIVATE = FIELDS + ',owner_email';
 
     function cfg() {
         return global.TBA_DB || {};
@@ -129,8 +127,7 @@
 
     async function fetchPlayers() {
         var token = await ensureToken();
-        var columns = token ? FIELDS_PRIVATE : FIELDS;
-        var rows = await request('/rest/v1/' + table() + '?select=' + columns + '&order=name.asc',
+        var rows = await request('/rest/v1/' + table() + '?select=' + FIELDS + '&order=name.asc',
             token ? { token: token } : {});
         return Array.isArray(rows) ? rows : [];
     }
@@ -188,28 +185,6 @@
 
     // 从登录 token 里读角色。Supabase 的 app_metadata 只有控制台 / service_role 能改，
     // 普通账号改不了自己，所以「管理员」这个身份在前端和数据库里都以它为准。
-    // 当前登录账号的邮箱（= 登录名 + @tba.local），没登录返回空串
-    function myEmail() {
-        var current = readSession();
-        return current && current.email ? String(current.email).toLowerCase() : '';
-    }
-
-    // 改自己的密码：PUT /auth/v1/user，改完当前 token 继续有效
-    async function updatePassword(password) {
-        var token = await ensureToken();
-        if (!token) {
-            var notLogged = new Error('还没登录');
-            notLogged.status = 401;
-            throw notLogged;
-        }
-        await request('/auth/v1/user', {
-            method: 'PUT',
-            token: token,
-            body: { password: password }
-        });
-        return true;
-    }
-
     function isAdmin() {
         var current = readSession();
         if (!current || !current.accessToken) return false;
@@ -287,8 +262,6 @@
         login: login,
         logout: logout,
         session: session,
-        myEmail: myEmail,
-        updatePassword: updatePassword,
         ensureToken: ensureToken,
         isAdmin: isAdmin,
         fetchPlayers: fetchPlayers,
