@@ -1579,3 +1579,11 @@ body.is-locked {
 	flex: 0 0 auto;
 	padding: 9px 18px;
 }
+
+/* 自己那张卡：铅笔常显，不用鼠标悬停也能看出可编辑 */
+.player-card.is-mine .card-edit {
+	opacity: 1;
+	transform: translateY(0);
+	color: #4361ee;
+	border-color: rgba(67, 97, 238, 0.35);
+}

@@ -46,6 +46,30 @@ function isAdmin() {
     return !!(window.TbaDb && window.TbaDb.isAdmin && window.TbaDb.isAdmin());
 }
 
+// 当前登录账号的邮箱（= 登录名 + @tba.local），没登录是空串
+function myEmail() {
+    return (window.TbaDb && window.TbaDb.myEmail) ? window.TbaDb.myEmail() : '';
+}
+
+function loggedIn() {
+    return !!(window.TbaDb && window.TbaDb.session && window.TbaDb.session());
+}
+
+// 这张卡归谁：登录账号的邮箱等于卡片 owner_email 才能改；管理员不受限
+function canEdit(player) {
+    if (!player) return false;
+    if (isAdmin()) return true;
+    const mine = myEmail();
+    if (!mine) return false;
+    return String(player.owner_email || '').toLowerCase() === mine;
+}
+
+// 状态行里显示登录名（邮箱去掉 @tba.local）
+function myName() {
+    const mine = myEmail();
+    return mine ? mine.split('@')[0] : '';
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     // 初始化排序控件状态，与默认排序保持一致
     document.getElementById('sortBy').value = sortBy;
@@ -125,7 +149,8 @@ function renderPlayers(players) {
 
     players.forEach(player => {
         const card = document.createElement('div');
-        card.className = 'player-card';
+        const mine = dbReady && canEdit(player) && !isAdmin();
+        card.className = mine ? 'player-card is-mine' : 'player-card';
 
         // 计算总能力值
         const total = (player.offense || 0) +
@@ -151,7 +176,7 @@ function renderPlayers(players) {
         const chartId = `chart-${pid(player).replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
         card.innerHTML = `
-            ${dbReady ? `<button type="button" class="card-edit" title="编辑能力值" aria-label="编辑能力值">
+            ${dbReady && canEdit(player) ? `<button type="button" class="card-edit" title="编辑这张卡" aria-label="编辑这张卡">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.6 1.6a1.5 1.5 0 0 1 2.1 2.1l-.8.8-2.1-2.1.8-.8ZM9.7 3.5l2.1 2.1-6.4 6.4-2.8.7.7-2.8 6.4-6.4Z"/></svg>
             </button>` : ''}
             <div class="player-header">
@@ -308,13 +333,20 @@ function totalOf(player) {
     }, 0);
 }
 
-// 点铅笔：没登录先弹登录，登录了直接开编辑
+// 点铅笔：没登录先弹登录，登录了并且这张卡归自己才开编辑
 function requestEdit(player) {
-    if (window.TbaDb && window.TbaDb.session()) {
-        openEditor(player);
+    if (!loggedIn()) {
+        openLogin(function () {
+            if (canEdit(player)) openEditor(player);
+            else toast('这张卡不在你名下，改不了', 'error');
+        });
         return;
     }
-    openLogin(function () { openEditor(player); });
+    if (!canEdit(player)) {
+        toast('这张卡不在你名下，改不了', 'error');
+        return;
+    }
+    openEditor(player);
 }
 
 // 点「新增球员」：管理员才行，没登录先弹登录
@@ -698,6 +730,20 @@ function refreshList() {
     renderPlayers(sortPlayers(filterPlayers(keyword)));
 }
 
+// 登录/退出后重新拉一次：owner_email 只有登录态才读得到，卡片上的铅笔要靠它
+async function reloadPlayers() {
+    if (!dbReady) return;
+    try {
+        const rows = await window.TbaDb.fetchPlayers();
+        if (rows && rows.length) {
+            allPlayers = rows;
+            refreshList();
+        }
+    } catch (error) {
+        // 拉不到就维持现状，不要让页面闪成空的
+    }
+}
+
 // 「新增球员」按钮只给管理员看；删除按钮在弹窗里同样只给管理员
 function syncAdminUi() {
     const addBtn = document.getElementById('btnAddPlayer');
@@ -718,11 +764,14 @@ function syncDbState() {
     const session = window.TbaDb.session();
     if (session) {
         box.innerHTML = '<span class="db-dot is-on"></span>'
-            + (isAdmin() ? '管理员已登录，可以新增/删除球员' : '编辑账号已登录，可以改能力值和资料')
+            + (isAdmin()
+                ? '管理员 ' + esc(myName()) + ' 已登录，可以新增/删除、改任何一张卡'
+                : esc(myName()) + ' 已登录，只能改自己那张卡')
+            + '<button type="button" class="db-link" data-db="password">改密码</button>'
             + '<button type="button" class="db-link" data-db="logout">退出</button>';
     } else {
-        box.innerHTML = '<span class="db-dot"></span>管理员账户登录可编辑球员信息'
-            + '<button type="button" class="db-link" data-db="login">登录编辑</button>';
+        box.innerHTML = '<span class="db-dot"></span>用姓名拼音登录，只能改自己那张卡'
+            + '<button type="button" class="db-link" data-db="login">登录</button>';
     }
 
     box.onclick = function (event) {
@@ -733,7 +782,10 @@ function syncDbState() {
             syncDbState();
             syncAdminUi();
             refreshList();
-            toast('已退出编辑账号');
+            reloadPlayers();
+            toast('已退出');
+        } else if (button.dataset.db === 'password') {
+            openPassword();
         } else {
             openLogin(null);
         }
@@ -743,16 +795,17 @@ function syncDbState() {
 function openLogin(afterLogin) {
     const mask = document.createElement('div');
     mask.className = 'edit-mask';
-    const email = (window.TBA_DB && window.TBA_DB.editEmail) || '';
+    const saved = (window.TBA_DB && window.TBA_DB.editEmail) || '';
 
     mask.innerHTML = `
         <div class="edit-backdrop" data-act="cancel"></div>
-        <div class="edit-panel is-narrow" role="dialog" aria-modal="true" aria-label="登录编辑账号">
+        <div class="edit-panel is-narrow" role="dialog" aria-modal="true" aria-label="登录">
             <div class="edit-head">
-                <h3>登录编辑账号</h3>
+                <h3>登录</h3>
+                <span class="edit-sub">用姓名拼音登录</span>
             </div>
             <div class="login-rows">
-                <label class="login-row"><span>邮箱</span><input type="email" id="loginEmail" value="${email}" autocomplete="username"></label>
+                <label class="login-row"><span>用户名</span><input type="text" id="loginEmail" value="${esc(saved)}" placeholder="例如 nange" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
                 <label class="login-row"><span>密码</span><input type="password" id="loginPass" autocomplete="current-password"></label>
             </div>
             <div class="edit-foot is-center">
@@ -774,10 +827,12 @@ function openLogin(afterLogin) {
     };
 
     const submit = async function () {
-        const mail = mask.querySelector('#loginEmail').value.trim();
+        const raw = mask.querySelector('#loginEmail').value.trim();
+        // 只输入拼音时自动补后缀；将来要换成真邮箱直接输完整地址也能用
+        const mail = raw.indexOf('@') >= 0 ? raw : raw + '@tba.local';
         const pass = mask.querySelector('#loginPass').value;
-        if (!mail || !pass) {
-            fail('邮箱和密码都要填');
+        if (!raw || !pass) {
+            fail('用户名和密码都要填');
             return;
         }
         const button = mask.querySelector('[data-act="login"]');
@@ -790,13 +845,14 @@ function openLogin(afterLogin) {
             syncDbState();
             syncAdminUi();
             refreshList();
-            toast(isAdmin() ? '登录成功，管理员权限已生效' : '登录成功，可以改球员资料了');
+            await reloadPlayers();
+            toast(isAdmin() ? '登录成功，管理员权限已生效' : '登录成功，只能改自己那张卡');
             if (typeof afterLogin === 'function') afterLogin();
         } catch (error) {
             button.disabled = false;
             button.textContent = '登录';
             fail(error.message === 'Invalid login credentials'
-                ? '邮箱或密码不对'
+                ? '用户名或密码不对'
                 : '登录失败：' + error.message);
         }
     };
@@ -824,6 +880,96 @@ function openLogin(afterLogin) {
 
     const passInput = mask.querySelector('#loginPass');
     if (passInput) passInput.focus();
+}
+
+// 改自己的密码：只要登录着就能改，不需要旧密码，也不需要邮箱验证
+function openPassword() {
+    if (!loggedIn()) {
+        openLogin(null);
+        return;
+    }
+
+    const mask = document.createElement('div');
+    mask.className = 'edit-mask';
+    mask.innerHTML = `
+        <div class="edit-backdrop" data-act="cancel"></div>
+        <div class="edit-panel is-narrow" role="dialog" aria-modal="true" aria-label="修改密码">
+            <div class="edit-head">
+                <h3>修改密码</h3>
+                <span class="edit-sub">${esc(myName())}</span>
+            </div>
+            <div class="login-rows">
+                <label class="login-row"><span>新密码</span><input type="password" id="newPass" autocomplete="new-password"></label>
+                <label class="login-row"><span>再输一次</span><input type="password" id="newPass2" autocomplete="new-password"></label>
+            </div>
+            <div class="edit-foot is-center">
+                <div class="edit-btns">
+                    <button type="button" class="btn btn-ghost" data-act="cancel">取消</button>
+                    <button type="button" class="btn btn-primary" data-act="savepass">保存</button>
+                </div>
+            </div>
+            <p class="edit-tip">至少 6 位。改完不退登录，下次用新密码进。</p>
+        </div>`;
+
+    document.body.appendChild(mask);
+    document.body.classList.add('is-locked');
+
+    const tip = mask.querySelector('.edit-tip');
+    const fail = function (message) {
+        tip.textContent = message;
+        tip.classList.add('is-error');
+    };
+
+    const submit = async function () {
+        const a = mask.querySelector('#newPass').value;
+        const b = mask.querySelector('#newPass2').value;
+        if (a.length < 6) return fail('密码至少 6 位');
+        if (a !== b) return fail('两次输的不一样');
+
+        const button = mask.querySelector('[data-act="savepass"]');
+        button.disabled = true;
+        button.textContent = '保存中…';
+        try {
+            await window.TbaDb.updatePassword(a);
+            mask.remove();
+            document.body.classList.remove('is-locked');
+            toast('密码已修改，下次用新密码登录');
+        } catch (error) {
+            button.disabled = false;
+            button.textContent = '保存';
+            if (error.status === 401) {
+                mask.remove();
+                document.body.classList.remove('is-locked');
+                authFailed();
+            } else {
+                fail('改密码失败：' + error.message);
+            }
+        }
+    };
+
+    mask.addEventListener('click', function (event) {
+        const action = event.target.closest('[data-act]');
+        if (!action) return;
+        if (action.dataset.act === 'cancel') {
+            mask.remove();
+            document.body.classList.remove('is-locked');
+        }
+        if (action.dataset.act === 'savepass') submit();
+    });
+
+    mask.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            submit();
+        }
+        if (event.key === 'Escape') {
+            mask.remove();
+            document.body.classList.remove('is-locked');
+        }
+    });
+
+    const first = mask.querySelector('#newPass');
+    if (first) first.focus();
 }
 
 function toast(message, type) {
