@@ -25,8 +25,9 @@ body {
 }
 
 .container {
-	/* 宽屏不再死卡 1400（那样 1920 屏上两边各空 230px，且只能排 4 列） */
-	max-width: 1720px;
+	/* 宽屏上限 2880：正好能排满 10 列（10×256 + 9×26 间隙 + 左右 padding），
+	   再宽也停在 10 列，避免缩放后在超宽屏上排成一片碎卡片 */
+	max-width: 2880px;
 	margin: 0 auto;
 	padding: clamp(18px, 2vw, 30px);
 }
@@ -46,15 +47,15 @@ body {
 
 .player-list {
 	display: grid;
-	/* 列宽下限从 320 降到 268：可用宽度能塞几列就几列，卡片跟着等比缩放 */
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
+	/* 列宽下限 268 → 256：超宽屏/缩小页面时能多塞一列；inner 用 min(100%, …) 保底不溢出 */
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr));
 	gap: clamp(16px, 1.3vw, 26px);
 }
 
 .player-card {
 	background: linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%);
 	border-radius: 16px;
-	padding: 25px;
+	padding: clamp(18px, 1.5vw, 25px);
 	box-shadow: 0 6px 20px rgba(0,0,0,0.08);
 	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 	position: relative;
@@ -323,8 +324,11 @@ body {
 }
 
 .player-photo {
-	width: 100px;
-	height: 120px;
+	/* 列宽收窄时照片跟着缩，避免挤掉姓名 */
+	flex: 0 0 auto;
+	width: clamp(82px, 38%, 100px);
+	height: auto;
+	aspect-ratio: 5 / 6;
 	margin-top: 48px;
 	border-radius: 8px;
 	background: linear-gradient(145deg, #e0e0e0, #f5f5f5);
