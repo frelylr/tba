@@ -158,7 +158,12 @@ function renderPlayers(players) {
             </button>` : ''}
             <div class="player-header">
                 <div class="player-info">
-                    <h3>${player.name}<span> ${player.number != null ? player.number : ''}</span></h3>
+                    <div class="player-title">
+                        <h3>${player.name}</h3>
+                        ${player.number != null && player.number !== ''
+                            ? `<span class="jersey-num" title="球衣号码">${esc(player.number)}</span>`
+                            : ''}
+                    </div>
                     <p><strong>位置:</strong> ${player.position || '—'}</p>
                     <p><strong>身高:</strong> ${player.height != null ? player.height + 'cm' : ''}</p>
                     <p><strong>体重:</strong> ${player.weight != null ? player.weight + 'kg' : ''}</p>
