@@ -12,6 +12,7 @@ const ABILITY_FIELDS = [
     { key: 'consistency', label: '稳定性' }
 ];
 let dbReady = false;       // 配了数据库才有编辑功能
+let usingCache = false;    // 数据库连不上、正在读本地 data.json
 let editingPlayer = null;  // 当前编辑的球员
 let pendingPhoto = null;   // 待上传的新头像 { blob, url }
 let saving = false;
@@ -100,6 +101,7 @@ function fetchPlayers() {
         })
         .catch(function (error) {
             console.warn('读取数据库失败，改用本地 data.json：', error.message);
+            usingCache = true;
             useLocal().then(syncDbState).catch(function () {
                 showError('请求失败: ' + error.message);
             });
@@ -123,7 +125,7 @@ function renderPlayers(players) {
         return;
     }
 
-    players.forEach(player => {
+    players.forEach((player, index) => {
         const card = document.createElement('div');
         card.className = 'player-card';
 
@@ -148,7 +150,9 @@ function renderPlayers(players) {
             card.classList.add('selected'); // 排序/搜索后保持选中态
         }
 
-        const chartId = `chart-${pid(player).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+        // 雷达图 canvas 的 id 必须唯一且是纯 ASCII：中文姓名净化后会被清空，
+        // 之前用 pid 生成会让所有卡的 id 都变成 "chart-"，结果只有第一张画出图
+        const chartId = `chart-c${index}`;
 
         card.innerHTML = `
             ${dbReady ? `<button type="button" class="card-edit" title="编辑能力值" aria-label="编辑能力值">
@@ -715,6 +719,15 @@ function syncDbState() {
     }
 
     box.hidden = false;
+
+    // 库连不上时如实说：页面显示的是本地快照，可能和队员刚改的不一致
+    if (usingCache) {
+        box.innerHTML = '<span class="db-dot is-warn"></span>'
+            + '数据库暂时连不上，显示的是本地缓存数据（可能不是最新的）';
+        box.onclick = null;
+        return;
+    }
+
     const session = window.TbaDb.session();
     if (session) {
         box.innerHTML = '<span class="db-dot is-on"></span>'

@@ -1,5 +1,6 @@
 [
   {
+    "id": "40b46809-c6ba-4485-b29e-5a353efb3a54",
     "name": "于泽鑫",
     "height": 180,
     "weight": 80,
@@ -14,6 +15,7 @@
     "consistency": 74
   },
   {
+    "id": "414028bc-f120-481f-839f-48ed3f5062fd",
     "name": "付昱霖",
     "height": null,
     "weight": null,
@@ -28,6 +30,7 @@
     "consistency": 65
   },
   {
+    "id": "a598916b-007d-4e4c-ae1d-1a880edf2121",
     "name": "倪明龙",
     "height": 183,
     "weight": 90,
@@ -42,20 +45,22 @@
     "consistency": 86
   },
   {
+    "id": "2c82e9f1-dc16-4198-ba13-cb161b15418b",
     "name": "傅雷",
     "height": 180,
     "weight": 70,
     "position": "PF",
     "number": 99,
     "photo": "https://kyctzadasxjujepbjnuq.supabase.co/storage/v1/object/public/photos/p-mxq64zj6-u7c1j.jpg",
-    "offense": 76,
-    "defense": 78,
-    "stamina": 79,
-    "awareness": 60,
-    "toughness": 65,
+    "offense": 67,
+    "defense": 81,
+    "stamina": 68,
+    "awareness": 49,
+    "toughness": 78,
     "consistency": 70
   },
   {
+    "id": "2b3b5290-0f56-4543-b4ca-3598a5f407dd",
     "name": "刘佩超",
     "height": 177,
     "weight": 80,
@@ -64,12 +69,13 @@
     "photo": "liupeichao.jpg",
     "offense": 81,
     "defense": 89,
-    "stamina": 96,
-    "awareness": 80,
+    "stamina": 85,
+    "awareness": 81,
     "toughness": 86,
     "consistency": 70
   },
   {
+    "id": "df095853-99c2-497d-b5e1-de55ad1be63d",
     "name": "刘心语",
     "height": 170,
     "weight": 70,
@@ -84,6 +90,7 @@
     "consistency": 65
   },
   {
+    "id": "15589477-b2d5-4ff8-9efa-ce08aea6777c",
     "name": "刘旭",
     "height": null,
     "weight": null,
@@ -98,6 +105,7 @@
     "consistency": 55
   },
   {
+    "id": "a58b9bd8-af19-4057-a9f0-71969a89204a",
     "name": "刘轩昂",
     "height": null,
     "weight": null,
@@ -112,6 +120,7 @@
     "consistency": 75
   },
   {
+    "id": "32d88b45-4d96-4082-bf72-9b4faad25a26",
     "name": "包呼和",
     "height": 180,
     "weight": 60,
@@ -126,6 +135,7 @@
     "consistency": 80
   },
   {
+    "id": "8ebc48b4-32df-4095-a987-aa119dc7df97",
     "name": "周猷",
     "height": 178,
     "weight": 90,
@@ -140,6 +150,7 @@
     "consistency": 60
   },
   {
+    "id": "bed17b45-db89-4945-8434-697c04eddb8b",
     "name": "姜南",
     "height": null,
     "weight": null,
@@ -154,6 +165,7 @@
     "consistency": 100
   },
   {
+    "id": "b1815822-588d-4302-a514-fb3fa9c8beb0",
     "name": "姜玉迪",
     "height": 180,
     "weight": 70,
@@ -168,6 +180,7 @@
     "consistency": 88
   },
   {
+    "id": "cb84cb06-65bb-45e2-a6b9-e8d5f4d129c5",
     "name": "孙俊辰",
     "height": null,
     "weight": null,
@@ -182,6 +195,7 @@
     "consistency": 50
   },
   {
+    "id": "30b2f869-94cc-488c-a7aa-a148adbc9876",
     "name": "小房",
     "height": 182,
     "weight": 80,
@@ -196,6 +210,7 @@
     "consistency": 95
   },
   {
+    "id": "baa9b588-0b44-4764-b633-b9ee6e52e4c2",
     "name": "张彬磊",
     "height": 188,
     "weight": 110,
@@ -210,6 +225,7 @@
     "consistency": 85
   },
   {
+    "id": "52ee1f56-cdeb-46d6-8532-c4ba0bfb1557",
     "name": "张福宝",
     "height": 180,
     "weight": 90,
@@ -224,6 +240,7 @@
     "consistency": 91
   },
   {
+    "id": "29b2318d-3ea8-43fb-8194-03c77ee441b7",
     "name": "徐博",
     "height": 187,
     "weight": 95,
@@ -238,6 +255,7 @@
     "consistency": 80
   },
   {
+    "id": "2c5e48ec-a205-4c08-9e1e-f40dc3f6bfda",
     "name": "徐晗",
     "height": null,
     "weight": null,
@@ -252,6 +270,7 @@
     "consistency": 65
   },
   {
+    "id": "2e004f70-91e4-4d2c-893e-f866acd8c185",
     "name": "曹天宇",
     "height": null,
     "weight": null,
@@ -266,6 +285,7 @@
     "consistency": 65
   },
   {
+    "id": "430ae1b6-1f72-4fa1-8631-f131690f0404",
     "name": "李搏",
     "height": 180,
     "weight": 80,
@@ -280,6 +300,7 @@
     "consistency": 87
   },
   {
+    "id": "1419b056-cb79-4c47-8975-15eeeef0fcfb",
     "name": "李正男",
     "height": null,
     "weight": null,
@@ -294,6 +315,7 @@
     "consistency": 65
   },
   {
+    "id": "da0ade69-a3eb-4416-8095-3fccf0378e35",
     "name": "李阔",
     "height": 181,
     "weight": 78,
@@ -308,6 +330,7 @@
     "consistency": 77
   },
   {
+    "id": "f856e15a-0069-45c1-a0bc-c96e10e1969a",
     "name": "杨凯",
     "height": 186,
     "weight": 88,
@@ -322,6 +345,7 @@
     "consistency": 80
   },
   {
+    "id": "a0234da4-aba5-46e5-9cc2-374ef27f5f78",
     "name": "杨文杰",
     "height": null,
     "weight": null,
@@ -336,6 +360,7 @@
     "consistency": 70
   },
   {
+    "id": "828b1c65-468b-4d8d-9d45-6bc959c87002",
     "name": "梁超",
     "height": 172,
     "weight": 75,
@@ -350,20 +375,22 @@
     "consistency": 86
   },
   {
+    "id": "1cfce370-0b5a-4bfe-ac1c-bbd5e04864d6",
     "name": "王明",
     "height": 175,
     "weight": 80,
     "position": "PG",
     "number": 37,
     "photo": "wangming.png",
-    "offense": 60,
-    "defense": 60,
-    "stamina": 50,
-    "awareness": 65,
-    "toughness": 65,
-    "consistency": 70
+    "offense": 67,
+    "defense": 61,
+    "stamina": 52,
+    "awareness": 64,
+    "toughness": 68,
+    "consistency": 74
   },
   {
+    "id": "b4d73a34-c7fd-4e26-ab50-9eaba219568b",
     "name": "王长远",
     "height": 180,
     "weight": 85,
@@ -378,6 +405,7 @@
     "consistency": 70
   },
   {
+    "id": "53969a88-29b6-4f1f-ab2c-748320b1822c",
     "name": "王雨",
     "height": null,
     "weight": null,
@@ -392,6 +420,7 @@
     "consistency": 73
   },
   {
+    "id": "75efa27c-430e-4aa7-9789-a77faa617731",
     "name": "程子龙",
     "height": 176,
     "weight": 95,
@@ -406,6 +435,7 @@
     "consistency": 60
   },
   {
+    "id": "3393ec8c-c6be-4149-93a3-d52850d5f7d8",
     "name": "窦翔竟",
     "height": 186,
     "weight": 80,
@@ -420,6 +450,7 @@
     "consistency": 79
   },
   {
+    "id": "d6d04f80-5974-4b09-ade0-a92b89ac74dc",
     "name": "罗云飞",
     "height": 180,
     "weight": 70,
@@ -434,6 +465,7 @@
     "consistency": 65
   },
   {
+    "id": "c9d09027-0617-4bdd-b7c2-ae52037692d7",
     "name": "胡哥",
     "height": 182,
     "weight": 100,
@@ -448,20 +480,22 @@
     "consistency": 82
   },
   {
+    "id": "8170376d-1139-4ca7-b894-1d41781f6193",
     "name": "袁自平",
     "height": 172,
     "weight": 85,
     "position": "SG",
     "number": 14,
     "photo": "yuanziping.png",
-    "offense": 70,
-    "defense": 60,
-    "stamina": 60,
-    "awareness": 65,
-    "toughness": 60,
+    "offense": 71,
+    "defense": 58,
+    "stamina": 56,
+    "awareness": 67,
+    "toughness": 62,
     "consistency": 75
   },
   {
+    "id": "e131691a-14c9-49a1-9077-ddf62af334b7",
     "name": "赵冬冬",
     "height": null,
     "weight": null,
@@ -476,6 +510,7 @@
     "consistency": 65
   },
   {
+    "id": "8df40afa-6f09-4b62-b124-4469d676a55b",
     "name": "赵志旭",
     "height": 175,
     "weight": 60,
@@ -490,6 +525,7 @@
     "consistency": 80
   },
   {
+    "id": "5a1aedcc-421b-4226-8dfb-81923a696ecf",
     "name": "赵晨",
     "height": 176,
     "weight": 75,
@@ -504,6 +540,7 @@
     "consistency": 95
   },
   {
+    "id": "d83e7948-4d3e-40c5-9673-4b1d14f7bbb8",
     "name": "连长",
     "height": 175,
     "weight": 75,
@@ -518,6 +555,7 @@
     "consistency": 85
   },
   {
+    "id": "9326b614-043b-46e4-a334-2bb061917251",
     "name": "邵启航",
     "height": 180,
     "weight": 90,
@@ -532,6 +570,7 @@
     "consistency": 75
   },
   {
+    "id": "39a374fe-4e28-4bf9-8302-42454baefb94",
     "name": "郭新杰",
     "height": 183,
     "weight": 70,
@@ -546,6 +585,7 @@
     "consistency": 66
   },
   {
+    "id": "a9334a5c-0531-4427-9829-748327266b31",
     "name": "金爽",
     "height": null,
     "weight": null,
@@ -560,6 +600,7 @@
     "consistency": 50
   },
   {
+    "id": "5b740517-8f5c-4584-9980-ad3b3c611797",
     "name": "雷+1",
     "height": 180,
     "weight": 90,
@@ -574,6 +615,7 @@
     "consistency": 77
   },
   {
+    "id": "4aae83f6-f071-4e4c-97a1-af1e8090c468",
     "name": "齐永新",
     "height": null,
     "weight": null,
