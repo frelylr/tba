@@ -12,7 +12,6 @@ const ABILITY_FIELDS = [
     { key: 'consistency', label: '稳定性' }
 ];
 let dbReady = false;       // 配了数据库才有编辑功能
-let usingCache = false;    // 数据库连不上、正在读本地 data.json
 let editingPlayer = null;  // 当前编辑的球员
 let pendingPhoto = null;   // 待上传的新头像 { blob, url }
 let saving = false;
@@ -101,7 +100,6 @@ function fetchPlayers() {
         })
         .catch(function (error) {
             console.warn('读取数据库失败，改用本地 data.json：', error.message);
-            usingCache = true;
             useLocal().then(syncDbState).catch(function () {
                 showError('请求失败: ' + error.message);
             });
@@ -754,15 +752,6 @@ function syncDbState() {
     }
 
     box.hidden = false;
-
-    // 库连不上时如实说：页面显示的是本地快照，可能和队员刚改的不一致
-    if (usingCache) {
-        box.innerHTML = '<span class="db-dot is-warn"></span>'
-            + '数据库暂时连不上，显示的是本地缓存数据（可能不是最新的）';
-        box.onclick = null;
-        return;
-    }
-
     const session = window.TbaDb.session();
     if (session) {
         box.innerHTML = '<span class="db-dot is-on"></span>'
