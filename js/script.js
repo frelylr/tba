@@ -176,6 +176,17 @@ function renderPlayers(players) {
             </div>
         `;
 
+        // 头像点开看大图：用的就是这张已经加载好的图，不会再下载一次
+        const photoImg = card.querySelector('.player-photo img');
+        if (photoImg) {
+            photoImg.addEventListener('click', function (event) {
+                // 选人模式下点头像是勾选这张卡，不该弹大图
+                if (document.body.classList.contains('grouping-mode')) return;
+                event.stopPropagation();
+                openPhotoLightbox(photoImg.getAttribute('src'), player.name);
+            });
+        }
+
         // 编辑按钮自己拦冒泡：在分组选人状态下点铅笔不会顺带勾选这张卡
         const editBtn = card.querySelector('.card-edit');
         if (editBtn) {
@@ -503,6 +514,30 @@ function esc(text) {
     return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
     });
+}
+
+// 头像大图：复用的是卡片里那张已经下载好的图片，不额外请求、不额外占存储
+function openPhotoLightbox(src, name) {
+    if (!src) return;
+
+    const box = document.createElement('div');
+    box.className = 'photo-lightbox';
+    box.innerHTML = '<img src="' + esc(src) + '" alt="' + esc(name) + '">'
+        + '<span class="photo-lightbox-name">' + esc(name) + '</span>';
+    document.body.appendChild(box);
+    document.body.classList.add('is-locked');
+
+    const close = function () {
+        box.remove();
+        document.body.classList.remove('is-locked');
+        document.removeEventListener('keydown', onKey);
+    };
+    const onKey = function (event) {
+        if (event.key === 'Escape') close();
+    };
+
+    box.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
 }
 
 // 把弹窗里的输入读成一条记录；空着的数字字段存 null，不是 0
