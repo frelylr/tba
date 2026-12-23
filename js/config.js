@@ -12,5 +12,6 @@ window.TBA_DB = {
     anonKey: 'sb_publishable_2oeU5Sobn6eqjXaxU7uq5A_Qin2Mk6T',
     table: 'players',     // 表名，用建表脚本里的默认值就行
     editEmail: '',        // 共用编辑账号的邮箱（只是用来预填，方便一点；留空也行）
+    emailDomain: '@tba.com', // 登录框只填用户名时，自动补这个后缀（填了完整邮箱则按原样登录）
     photoBucket: 'photos' // 头像存储桶，和建表脚本里一致
 };

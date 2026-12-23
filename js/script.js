@@ -784,7 +784,13 @@ function syncDbState() {
 function openLogin(afterLogin) {
     const mask = document.createElement('div');
     mask.className = 'edit-mask';
-    const email = (window.TBA_DB && window.TBA_DB.editEmail) || '';
+    const cfg = window.TBA_DB || {};
+    const domain = cfg.emailDomain || '';
+    // 预填只显示用户名部分（去掉后缀），跟登录框的写法保持一致
+    let account = cfg.editEmail || '';
+    if (domain && account.toLowerCase().endsWith(domain.toLowerCase())) {
+        account = account.slice(0, -domain.length);
+    }
 
     mask.innerHTML = `
         <div class="edit-backdrop" data-act="cancel"></div>
@@ -793,7 +799,7 @@ function openLogin(afterLogin) {
                 <h3>登录编辑账号</h3>
             </div>
             <div class="login-rows">
-                <label class="login-row"><span>邮箱</span><input type="email" id="loginEmail" value="${email}" autocomplete="username"></label>
+                <label class="login-row"><span>用户名</span><input type="text" id="loginUser" value="${account}" autocomplete="username"></label>
                 <label class="login-row"><span>密码</span><input type="password" id="loginPass" autocomplete="current-password"></label>
             </div>
             <div class="edit-foot is-center">
@@ -815,10 +821,16 @@ function openLogin(afterLogin) {
     };
 
     const submit = async function () {
-        const mail = mask.querySelector('#loginEmail').value.trim();
+        const user = mask.querySelector('#loginUser').value.trim();
         const pass = mask.querySelector('#loginPass').value;
-        if (!mail || !pass) {
-            fail('邮箱和密码都要填');
+        if (!user || !pass) {
+            fail('用户名和密码都要填');
+            return;
+        }
+        // 只填用户名就自动补固定后缀；填了完整邮箱则原样提交（老账号还能登）
+        const mail = user.indexOf('@') > -1 ? user : user + domain;
+        if (!domain && user.indexOf('@') < 0) {
+            fail('请输入完整邮箱');
             return;
         }
         const button = mask.querySelector('[data-act="login"]');
@@ -837,7 +849,7 @@ function openLogin(afterLogin) {
             button.disabled = false;
             button.textContent = '登录';
             fail(error.message === 'Invalid login credentials'
-                ? '邮箱或密码不对'
+                ? '用户名或密码不对'
                 : '登录失败：' + error.message);
         }
     };
